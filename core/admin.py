@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Account, LedgerEntry, MenuItem, Order, OrderItem
+from .models import Account, LedgerEntry, MenuItem, Order, OrderItem, OrderStatusEvent, PriceChange
 
 admin.site.register(Account)
 admin.site.register(MenuItem)
@@ -9,18 +9,52 @@ admin.site.register(MenuItem)
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
+    readonly_fields = ["unit_price"]
+
+
+class OrderStatusEventInline(admin.TabularInline):
+    model = OrderStatusEvent
+    extra = 0
+    readonly_fields = ["status", "changed_at", "changed_by"]
+    can_delete = False
 
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = ("number", "account", "status", "total", "created_at")
-    inlines = [OrderItemInline]
+    list_filter = ("status",)
+    inlines = [OrderItemInline, OrderStatusEventInline]
+    readonly_fields = ["payment_key", "created_at", "updated_at"]
 
 
 @admin.register(LedgerEntry)
 class LedgerEntryAdmin(admin.ModelAdmin):
     list_display = ("created_at", "account", "kind", "amount", "order")
     readonly_fields = [f.name for f in LedgerEntry._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PriceChange)
+class PriceChangeAdmin(admin.ModelAdmin):
+    list_display = ("item", "old_price", "new_price", "changed_by", "at")
+    readonly_fields = ["item", "old_price", "new_price", "changed_by", "at"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrderStatusEvent)
+class OrderStatusEventAdmin(admin.ModelAdmin):
+    list_display = ("order", "status", "changed_at", "changed_by")
+    readonly_fields = [f.name for f in OrderStatusEvent._meta.fields]
 
     def has_add_permission(self, request):
         return False

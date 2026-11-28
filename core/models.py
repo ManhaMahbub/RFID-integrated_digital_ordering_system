@@ -28,14 +28,26 @@ class Account(models.Model):
     def balance(self):
         return self.entries.aggregate(total=Sum("amount"))["total"] or Decimal("0")
 
+    @property
+    def masked_card(self):
+        """Return card UID masked to last 4 characters."""
+        uid = self.card_uid
+        if len(uid) >= 4:
+            return "****" + uid[-4:]
+        return "****"
+
     def __str__(self):
         return f"{self.user} ({self.card_uid})"
 
 
 class MenuItem(models.Model):
     name = models.CharField(max_length=80)
+    category = models.CharField(max_length=40, blank=True, default="")
     price = models.DecimalField(max_digits=8, decimal_places=2)
     available = models.BooleanField(default=True)
+    archived = models.BooleanField(default=False)
+    image = models.ImageField(upload_to="menu/", blank=True)
+    thumbnail = models.ImageField(upload_to="menu/thumbs/", blank=True)
 
     def __str__(self):
         return f"{self.name} ({self.price})"
@@ -56,11 +68,20 @@ class Order(models.Model):
         (SERVED, "Served"),
         (CANCELLED, "Cancelled"),
     ]
+    # Forward-only staff transitions (kiosk creates RECEIVED via pay_order)
+    NEXT_STATUS = {
+        RECEIVED: PREPARING,
+        PREPARING: READY,
+        READY: SERVED,
+    }
 
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=PENDING_PAYMENT)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    payment_key = models.CharField(max_length=64, blank=True)
+    note = models.CharField(max_length=100, blank=True)
 
     @property
     def number(self):
@@ -75,6 +96,47 @@ class OrderItem(models.Model):
     menu_item = models.ForeignKey(MenuItem, on_delete=models.PROTECT)
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=8, decimal_places=2)
+
+    @property
+    def subtotal(self):
+        return self.unit_price * self.quantity
+
+
+class OrderStatusEvent(models.Model):
+    """Immutable record of every status transition for an order."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_events")
+    status = models.CharField(max_length=20, choices=Order.STATUS_CHOICES)
+    changed_at = models.DateTimeField(auto_now_add=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+
+    class Meta:
+        ordering = ["changed_at"]
+
+    def __str__(self):
+        actor = self.changed_by or "kiosk"
+        return f"{self.order.number} → {self.status} by {actor}"
+
+
+class PriceChange(models.Model):
+    """Audit trail of every price edit made by staff."""
+
+    item = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name="price_changes")
+    old_price = models.DecimalField(max_digits=8, decimal_places=2)
+    new_price = models.DecimalField(max_digits=8, decimal_places=2)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+    def __str__(self):
+        return f"{self.item.name}: {self.old_price} → {self.new_price}"
 
 
 class LedgerEntry(models.Model):
