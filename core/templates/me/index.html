@@ -1,0 +1,32 @@
+{% extends "me/base_me.html" %}
+
+{% block title %}Check Balance - Campus Canteen{% endblock %}
+
+{% block content %}
+<div class="card" style="text-align: center;">
+  <div style="font-size: 3rem; margin-bottom: 1rem;">🔍</div>
+  <h2 style="margin-bottom: 0.5rem;">Check Your Balance</h2>
+  <p style="color: #64748b; margin-bottom: 2rem; font-size: 0.95rem;">
+    Enter your Student RFID Card ID and PIN to view your real-time balance and transaction statement.
+  </p>
+
+  <form method="POST" style="max-width: 360px; margin: 0 auto; text-align: left;">
+    {% csrf_token %}
+    <div style="margin-bottom: 1.25rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Card ID</label>
+      {{ form.card_uid }}
+      {% if form.card_uid.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.card_uid.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div style="margin-bottom: 1.5rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">PIN</label>
+      {{ form.pin }}
+      {% if form.pin.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.pin.errors.0 }}</div>{% endif %}
+    </div>
+
+    <button type="submit" style="width: 100%; background: #1e3a8a; color: #fff; border: none; padding: 1rem; border-radius: 0.5rem; font-size: 1.1rem; font-weight: 700; cursor: pointer;">
+      View Balance ➔
+    </button>
+  </form>
+</div>
+{% endblock %}

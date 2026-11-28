@@ -1,0 +1,56 @@
+{% extends "me/base_me.html" %}
+
+{% block title %}Balance & History - Campus Canteen{% endblock %}
+
+{% block header_actions %}
+<form method="POST" action="{% url 'me:logout' %}" style="display: inline;">
+  {% csrf_token %}
+  <button type="submit" style="background: none; border: 1px solid rgba(255,255,255,0.4); color: #fff; padding: 0.4rem 0.8rem; border-radius: 9999px; cursor: pointer; font-size: 0.85rem;">
+    Sign Out
+  </button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom: 1.5rem; text-align: center;">
+  <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 0.25rem;">Current Account Balance</p>
+  <div style="font-size: 3rem; font-weight: 900; color: #1e3a8a; margin-bottom: 0.5rem;">
+    ৳{{ balance }}
+  </div>
+  <p style="color: #64748b; font-size: 0.85rem;">Card: <strong>{{ masked_card }}</strong> • Session expires in 2 minutes</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom: 1rem;">Recent Transactions (Last 50)</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+    <thead>
+      <tr style="border-bottom: 2px solid #e2e8f0; color: #64748b; text-align: left;">
+        <th style="padding: 0.75rem 0.5rem;">Date & Time</th>
+        <th style="padding: 0.75rem 0.5rem;">Type</th>
+        <th style="padding: 0.75rem 0.5rem; text-align: right;">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr style="border-bottom: 1px solid #f1f5f9;">
+        <td style="padding: 0.75rem 0.5rem;">{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+        <td style="padding: 0.75rem 0.5rem;">
+          {% if entry.kind == 'TOPUP' %}
+          <span style="color: #16a34a; font-weight: 600;">Top-Up</span>
+          {% else %}
+          <span>Purchase (Order {{ entry.order.number }})</span>
+          {% endif %}
+        </td>
+        <td style="padding: 0.75rem 0.5rem; text-align: right; font-weight: 700; color: {% if entry.amount > 0 %}#16a34a{% else %}#dc2626{% endif %};">
+          {% if entry.amount > 0 %}+৳{{ entry.amount }}{% else %}৳{{ entry.amount }}{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="3" style="text-align: center; color: #64748b; padding: 2rem;">No transaction history yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

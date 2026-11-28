@@ -1,0 +1,72 @@
+{% extends "kiosk/base_kiosk.html" %}
+
+{% block title %}Enter PIN - Campus Canteen{% endblock %}
+
+{% block content %}
+<div class="kiosk-prompt-box">
+  <div style="font-size: 3.5rem; margin-bottom: 1rem;">🔒</div>
+  <h2>Enter Your 4-Digit PIN</h2>
+  <p style="color: #64748b; margin: 0.5rem 0;">Card: <strong>{{ masked_card }}</strong></p>
+  <p style="font-weight: 800; font-size: 1.5rem; color: var(--primary);">Total to Pay: ৳{{ total }}</p>
+
+  <form method="POST" action="{% url 'kiosk:pin' %}" id="pinForm">
+    {% csrf_token %}
+    {{ form.pin }}
+    {% if form.pin.errors %}
+    <p style="color: #dc2626; font-weight: 600; margin-bottom: 1rem;">
+      {{ form.pin.errors.0 }}
+    </p>
+    {% endif %}
+
+    <!-- Touch keypad -->
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; max-width: 280px; margin: 1rem auto;">
+      {% for digit in "123456789" %}
+      <button type="button" class="btn-digit" onclick="appendPin('{{ digit }}')">{{ digit }}</button>
+      {% endfor %}
+      <button type="button" class="btn-digit" onclick="clearPin()" style="background: #f1f5f9; color: #dc2626;">C</button>
+      <button type="button" class="btn-digit" onclick="appendPin('0')">0</button>
+      <button type="button" class="btn-digit" onclick="backspacePin()" style="background: #f1f5f9; color: #64748b;">⌫</button>
+    </div>
+
+    <button type="submit" class="btn-kiosk-start" style="width: 100%; font-size: 1.25rem; padding: 1.1rem; border: none; cursor: pointer; margin-top: 1.5rem;">
+      Confirm Payment ➔
+    </button>
+  </form>
+
+  <div style="margin-top: 1.5rem;">
+    <a href="{% url 'kiosk:pay' %}" style="color: #64748b; text-decoration: none;">← Change Card</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.btn-digit {
+  padding: 1.25rem;
+  font-size: 1.5rem;
+  font-weight: bold;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.btn-digit:active {
+  background: #e2e8f0;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const pinInput = document.querySelector('.kiosk-pin-input');
+function appendPin(d) {
+  if (pinInput.value.length < 10) pinInput.value += d;
+}
+function clearPin() {
+  pinInput.value = '';
+}
+function backspacePin() {
+  pinInput.value = pinInput.value.slice(0, -1);
+}
+</script>
+{% endblock %}

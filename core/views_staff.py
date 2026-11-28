@@ -233,7 +233,7 @@ def history_csv(request):
             "Status", "Items", "Total (BDT)", "Payment Key",
         ])
         yield buf.getvalue()
-        for order in qs.iterator():
+        for order in qs.iterator(chunk_size=100):
             buf.seek(0)
             buf.truncate()
             items_str = "; ".join(

@@ -1,0 +1,24 @@
+{% extends "staff/base_staff.html" %}
+{% load static %}
+
+{% block title %}Live Orders Queue - Staff Portal{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Live Kitchen Queue</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Auto-refreshes every 6 seconds. Forward-only status buttons.</p>
+  </div>
+  <div>
+    <span style="font-size: 0.85rem; color: #16a34a; font-weight: 600;">● Live Connection Active</span>
+  </div>
+</div>
+
+<div id="orders-queue-container">
+  {% include "staff/orders_partial.html" %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/staff-orders.js' %}"></script>
+{% endblock %}

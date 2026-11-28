@@ -1,0 +1,97 @@
+{% extends "staff/base_staff.html" %}
+
+{% block title %}Order History - Staff Portal{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Order History</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Filter and view all past orders. Export to CSV.</p>
+  </div>
+  <a href="{% url 'staff:history_csv' %}?{{ request.GET.urlencode }}" class="btn-action btn-primary" style="padding: 0.75rem 1.25rem;">
+    ⬇ Export to CSV
+  </a>
+</div>
+
+<!-- Filters -->
+<div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; margin-bottom: 1.5rem; border: 1px solid #e2e8f0;">
+  <form method="GET" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">From</label>
+      {{ form.date_from }}
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">To</label>
+      {{ form.date_to }}
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Status</label>
+      {{ form.status }}
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Order #</label>
+      {{ form.order_number }}
+    </div>
+    <div>
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.6rem 1.2rem;">Filter</button>
+      <a href="{% url 'staff:history' %}" class="btn-action btn-secondary" style="padding: 0.6rem 1.2rem;">Reset</a>
+    </div>
+  </form>
+</div>
+
+<p style="font-size: 0.9rem; color: #64748b; margin-bottom: 0.5rem;">Showing {{ page_obj.paginator.count }} total orders</p>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Order #</th>
+      <th>Date</th>
+      <th>Card</th>
+      <th>Items</th>
+      <th>Total</th>
+      <th>Status</th>
+      <th>Payment Key</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for order in page_obj %}
+    <tr>
+      <td style="font-weight: 800;">{{ order.number }}</td>
+      <td>{{ order.created_at|date:"Y-m-d H:i" }}</td>
+      <td><code>{{ order.account.masked_card }}</code></td>
+      <td style="font-size: 0.9rem;">
+        {% for oi in order.items.all %}
+        <div>{{ oi.menu_item.name }} × {{ oi.quantity }}</div>
+        {% endfor %}
+      </td>
+      <td style="font-weight: 700; color: #2563eb;">৳{{ order.total }}</td>
+      <td>
+        <span class="status-badge status-{{ order.status }}" style="font-size: 0.8rem; padding: 0.25rem 0.6rem;">
+          {{ order.get_status_display }}
+        </span>
+      </td>
+      <td style="font-size: 0.75rem; color: #64748b;"><code>{{ order.payment_key|truncatechars:16 }}</code></td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">No orders matched your filters.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Pagination -->
+{% if page_obj.has_other_pages %}
+<div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem;">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}&{{ request.GET.urlencode }}" class="btn-action btn-secondary">Previous</a>
+  {% endif %}
+  <span style="padding: 0.4rem 0.8rem; font-weight: 600;">
+    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+  </span>
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}&{{ request.GET.urlencode }}" class="btn-action btn-secondary">Next</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

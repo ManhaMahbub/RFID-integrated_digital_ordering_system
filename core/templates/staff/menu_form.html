@@ -1,0 +1,87 @@
+{% extends "staff/base_staff.html" %}
+
+{% block title %}{% if is_add %}Add Menu Item{% else %}Edit {{ item.name }}{% endif %} - Staff Portal{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">{% if is_add %}Add New Menu Item{% else %}Edit: {{ item.name }}{% endif %}</h1>
+    <a href="{% url 'staff:menu_list' %}" style="color: #64748b; text-decoration: none; font-size: 0.9rem;">← Back to Menu</a>
+  </div>
+</div>
+
+<div style="background: #fff; padding: 2rem; border-radius: 0.75rem; max-width: 650px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0;">
+  <form method="POST" enctype="multipart/form-data">
+    {% csrf_token %}
+    
+    <div style="margin-bottom: 1.25rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Item Name</label>
+      {{ form.name }}
+      {% if form.name.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.name.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div style="margin-bottom: 1.25rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Category</label>
+      {{ form.category }}
+      {% if form.category.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.category.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div style="margin-bottom: 1.25rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Price (BDT)</label>
+      {{ form.price }}
+      {% if form.price.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.price.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div style="margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem;">
+      {{ form.available }}
+      <label for="{{ form.available.id_for_label }}" style="font-weight: 600;">Available for Ordering</label>
+    </div>
+
+    <div style="margin-bottom: 1.5rem;">
+      <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Image (JPG, PNG, WebP; Max 2 MB)</label>
+      {% if item.thumbnail %}
+      <div style="margin-bottom: 0.75rem;">
+        <img src="{{ item.thumbnail.url }}" alt="Thumbnail" class="thumb-preview" style="width: 80px; height: 80px;">
+      </div>
+      {% endif %}
+      {{ form.image }}
+      {% if form.image.errors %}<div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.image.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div style="display: flex; gap: 1rem;">
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.75rem 1.5rem; font-size: 1rem;">
+        Save Changes
+      </button>
+      <a href="{% url 'staff:menu_list' %}" class="btn-action btn-secondary" style="padding: 0.75rem 1.5rem; font-size: 1rem;">
+        Cancel
+      </a>
+    </div>
+  </form>
+</div>
+
+{% if not is_add and price_history %}
+<div style="margin-top: 2rem; max-width: 650px;">
+  <h3 style="margin-bottom: 1rem;">Price Change Audit Trail</h3>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Date & Time</th>
+        <th>Old Price</th>
+        <th>New Price</th>
+        <th>Changed By</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for pc in price_history %}
+      <tr>
+        <td>{{ pc.at|date:"Y-m-d H:i" }}</td>
+        <td>৳{{ pc.old_price }}</td>
+        <td style="font-weight: 700; color: #2563eb;">৳{{ pc.new_price }}</td>
+        <td>{{ pc.changed_by.username }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
