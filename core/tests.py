@@ -398,3 +398,81 @@ class AuditModelTests(TestCase):
         admin_instance = OrderStatusEventAdmin(OrderStatusEvent, None)
         self.assertFalse(admin_instance.has_add_permission(None))
         self.assertFalse(admin_instance.has_delete_permission(None))
+
+
+class StudentBalanceTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        user = get_user_model().objects.create_user("student_me")
+        self.account = Account.objects.create(user=user, card_uid="CARD9999")
+        self.account.set_pin("4321")
+        self.account.save()
+        top_up(self.account, "750.00", "topup-me-test")
+
+    def test_me_login_success(self):
+        response = self.client.post(reverse("me:index"), {
+            "card_uid": "CARD9999",
+            "pin": "4321",
+        })
+        self.assertRedirects(response, reverse("me:balance"))
+        self.assertIn("me_account_id", self.client.session)
+        self.assertEqual(self.client.session["me_account_id"], self.account.pk)
+
+    def test_me_login_wrong_pin(self):
+        response = self.client.post(reverse("me:index"), {
+            "card_uid": "CARD9999",
+            "pin": "0000",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Incorrect PIN")
+        self.assertNotIn("me_account_id", self.client.session)
+
+    def test_me_login_unknown_card(self):
+        response = self.client.post(reverse("me:index"), {
+            "card_uid": "CARDUNKNOWN",
+            "pin": "1234",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Card not found or account inactive")
+
+    def test_me_balance_requires_session(self):
+        response = self.client.get(reverse("me:balance"))
+        self.assertRedirects(response, reverse("me:index"))
+
+    def test_me_balance_shows_balance_and_masked_card(self):
+        self.client.post(reverse("me:index"), {"card_uid": "CARD9999", "pin": "4321"})
+        response = self.client.get(reverse("me:balance"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "750.00")
+        self.assertContains(response, "****9999")
+
+    def test_me_balance_expires_after_2_minutes(self):
+        from datetime import datetime, timedelta
+        from django.utils import timezone
+
+        self.client.post(reverse("me:index"), {"card_uid": "CARD9999", "pin": "4321"})
+        session = self.client.session
+        # Manually set session expiry to 5 minutes ago
+        past = timezone.now() - timedelta(minutes=5)
+        session["me_expires"] = past.isoformat()
+        session.save()
+
+        response = self.client.get(reverse("me:balance"))
+        self.assertRedirects(response, reverse("me:index"))
+        self.assertNotIn("me_account_id", self.client.session)
+
+    def test_me_balance_limits_to_50_transactions(self):
+        # Create 55 transactions
+        for i in range(1, 56):
+            top_up(self.account, "10.00", f"topup-extra-{i}")
+        self.client.post(reverse("me:index"), {"card_uid": "CARD9999", "pin": "4321"})
+        response = self.client.get(reverse("me:balance"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["entries"]), 50)
+
+    def test_me_logout_clears_session(self):
+        self.client.post(reverse("me:index"), {"card_uid": "CARD9999", "pin": "4321"})
+        response = self.client.post(reverse("me:logout"))
+        self.assertRedirects(response, reverse("me:index"))
+        self.assertNotIn("me_account_id", self.client.session)
+
