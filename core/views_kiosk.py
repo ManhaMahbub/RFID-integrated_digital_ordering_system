@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from .forms import CardForm, PinForm
 from .models import Account, MenuItem, Order
 from .services import (
+    AccountLocked,
     AlreadyPaid,
     InsufficientBalance,
     InvalidPin,
@@ -223,7 +224,18 @@ def pin(request):
                     order = create_order(account, lines)
                     pay_order(order.pk, pin_raw, idempotency_key)
             except InvalidPin:
-                form.add_error("pin", "Incorrect PIN. Please try again.")
+                if account.is_locked():
+                    messages.error(request, "Too many incorrect PIN attempts. This card is locked for 15 minutes.")
+                else:
+                    form.add_error("pin", "Incorrect PIN. Please try again.")
+            except AccountLocked as exc:
+                messages.error(request, str(exc))
+                return render(request, "kiosk/pin.html", {
+                    "form": form,
+                    "cart_items": cart_items,
+                    "total": total,
+                    "masked_card": account.masked_card,
+                })
             except InsufficientBalance:
                 messages.error(request, f"Insufficient balance. Required: ৳{total}.")
                 return render(request, "kiosk/pin.html", {

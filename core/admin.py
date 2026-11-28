@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from .models import Account, LedgerEntry, MenuItem, Order, OrderItem, OrderStatusEvent, PriceChange
+from .models import (
+    Account,
+    LedgerEntry,
+    MenuItem,
+    Order,
+    OrderItem,
+    OrderStatusEvent,
+    PriceChange,
+    RentRule,
+)
 
 admin.site.register(Account)
 admin.site.register(MenuItem)
@@ -61,3 +70,11 @@ class OrderStatusEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(RentRule)
+class RentRuleAdmin(admin.ModelAdmin):
+    list_display = ("effective_from", "floor_bdt_per_day", "percent")
+    list_filter = ("effective_from",)
+    ordering = ("-effective_from",)
+

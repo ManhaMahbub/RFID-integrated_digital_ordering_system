@@ -22,13 +22,20 @@ def me_index(request):
             pin_raw = form.cleaned_data["pin"]
             try:
                 account = Account.objects.get(card_uid=card_uid, active=True)
-                if account.check_pin(pin_raw):
+                if account.is_locked():
+                    form.add_error(None, "This card is temporarily locked due to 5 incorrect PIN attempts. Please try again in 15 minutes.")
+                elif account.check_pin(pin_raw):
+                    account.reset_pin_lockout()
                     expires = timezone.now() + timedelta(minutes=ME_TTL_MINUTES)
                     request.session[ME_SESSION_KEY] = account.pk
                     request.session[ME_EXPIRES_KEY] = expires.isoformat()
                     return redirect("me:balance")
                 else:
-                    form.add_error("pin", "Incorrect PIN.")
+                    account.record_failed_pin()
+                    if account.is_locked():
+                        form.add_error(None, "Too many incorrect PIN attempts. Card locked for 15 minutes.")
+                    else:
+                        form.add_error("pin", "Incorrect PIN.")
             except Account.DoesNotExist:
                 form.add_error("card_uid", "Card not found or account inactive.")
     else:
