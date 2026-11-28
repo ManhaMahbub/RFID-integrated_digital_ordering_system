@@ -17,7 +17,7 @@
   <div style="font-size: 3rem; font-weight: 900; color: #1e3a8a; margin-bottom: 0.5rem;">
     ৳{{ balance }}
   </div>
-  <p style="color: #64748b; font-size: 0.85rem;">Card: <strong>{{ masked_card }}</strong> • Session expires in 2 minutes</p>
+  <p style="color: #64748b; font-size: 0.85rem;">Card: <strong>{{ masked_card }}</strong> • Session auto-closes in <span id="sessionTimer" style="font-weight: 700; color: #dc2626;">120</span>s</p>
 </div>
 
 <div class="card">
@@ -53,4 +53,17 @@
     </tbody>
   </table>
 </div>
+
+<script>
+let remaining = 120;
+const timerEl = document.getElementById('sessionTimer');
+const interval = setInterval(() => {
+  remaining--;
+  if (timerEl) timerEl.textContent = remaining;
+  if (remaining <= 0) {
+    clearInterval(interval);
+    window.location.href = "{% url 'me:index' %}";
+  }
+}, 1000);
+</script>
 {% endblock %}
