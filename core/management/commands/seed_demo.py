@@ -7,7 +7,7 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from PIL import Image, ImageDraw
 
-from core.models import Account, MenuItem, Order, OrderItem, OrderStatusEvent
+from core.models import Account, MenuItem, Order, OrderItem, OrderStatusEvent, RentRule
 from core.services import pay_order, top_up
 
 MENU_DATA = [
@@ -146,6 +146,16 @@ class Command(BaseCommand):
             o3.save(update_fields=["status"])
             OrderStatusEvent.objects.create(order=o3, status=Order.PREPARING, changed_by=kitchen_user)
             OrderStatusEvent.objects.create(order=o3, status=Order.READY, changed_by=kitchen_user)
+
+        # 6. Default Rent Rule
+        from datetime import date
+        RentRule.objects.get_or_create(
+            effective_from=date(2026, 1, 1),
+            defaults={
+                "floor_bdt_per_day": Decimal("500.00"),
+                "percent": Decimal("10.00"),
+            },
+        )
 
         self.stdout.write(
             self.style.SUCCESS(

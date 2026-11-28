@@ -20,4 +20,8 @@ urlpatterns = [
     # Order history
     path("history/", v.history, name="history"),
     path("history/csv/", v.history_csv, name="history_csv"),
+
+    # Rent statement (P3)
+    path("rent/", v.rent_statement, name="rent_statement"),
+    path("rent/csv/", v.rent_statement_csv, name="rent_statement_csv"),
 ]

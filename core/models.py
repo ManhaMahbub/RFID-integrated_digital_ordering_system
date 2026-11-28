@@ -17,12 +17,32 @@ class Account(models.Model):
     card_uid = models.CharField(max_length=32, unique=True)
     pin_hash = models.CharField(max_length=128)
     active = models.BooleanField(default=True)
+    failed_pin_attempts = models.IntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
 
     def set_pin(self, raw_pin):
         self.pin_hash = make_password(raw_pin)
 
     def check_pin(self, raw_pin):
         return check_password(raw_pin, self.pin_hash)
+
+    def is_locked(self):
+        from django.utils import timezone
+        return bool(self.locked_until and timezone.now() < self.locked_until)
+
+    def record_failed_pin(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.failed_pin_attempts += 1
+        if self.failed_pin_attempts >= 5:
+            self.locked_until = timezone.now() + timedelta(minutes=15)
+        self.save(update_fields=["failed_pin_attempts", "locked_until"])
+
+    def reset_pin_lockout(self):
+        if self.failed_pin_attempts > 0 or self.locked_until is not None:
+            self.failed_pin_attempts = 0
+            self.locked_until = None
+            self.save(update_fields=["failed_pin_attempts", "locked_until"])
 
     @property
     def balance(self):
@@ -160,3 +180,26 @@ class LedgerEntry(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Ledger entries are append-only and cannot be deleted.")
+
+
+class RentRule(models.Model):
+    """Configures the canteen rent calculation for a given date forward."""
+
+    floor_bdt_per_day = models.DecimalField(
+        max_digits=10, decimal_places=2, help_text="Minimum floor rent in BDT per day"
+    )
+    percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text="Percentage of daily sales (e.g. 10.00 for 10%)",
+    )
+    effective_from = models.DateField(
+        help_text="Date from which this rent rule becomes active"
+    )
+
+    class Meta:
+        ordering = ["-effective_from"]
+
+    def __str__(self):
+        return f"Effective {self.effective_from}: Floor ৳{self.floor_bdt_per_day}, {self.percent}%"
+

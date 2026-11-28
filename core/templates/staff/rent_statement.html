@@ -1,0 +1,101 @@
+{% extends "staff/base_staff.html" %}
+
+{% block title %}Rent Statement - Staff Portal{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Rent Statement (Asia/Dhaka)</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">
+      Daily canteen rent computed as max(floor, percent × sales), rounded to whole BDT.
+    </p>
+  </div>
+  <a href="{% url 'staff:rent_statement_csv' %}?year={{ selected_year }}&month={{ selected_month }}" class="btn-action btn-primary" style="padding: 0.75rem 1.25rem;">
+    ⬇ Export Month CSV
+  </a>
+</div>
+
+<!-- Month Selector -->
+<div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; margin-bottom: 1.5rem; border: 1px solid #e2e8f0;">
+  <form method="GET" style="display: flex; gap: 1rem; align-items: flex-end;">
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Month</label>
+      <select name="month" class="form-select" style="padding: 0.5rem 1rem; border-radius: 0.375rem; border: 1px solid #cbd5e1;">
+        {% for m_num, m_name in months %}
+        <option value="{{ m_num }}" {% if m_num == selected_month %}selected{% endif %}>{{ m_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Year</label>
+      <select name="year" class="form-select" style="padding: 0.5rem 1rem; border-radius: 0.375rem; border: 1px solid #cbd5e1;">
+        {% for y in years %}
+        <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.6rem 1.2rem;">View Statement</button>
+    </div>
+  </form>
+</div>
+
+<!-- Monthly Summary Cards -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+  <div style="background: #fff; border-radius: 0.75rem; padding: 1.5rem; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+    <div style="color: #64748b; font-size: 0.85rem; font-weight: 600;">TOTAL MONTH SALES</div>
+    <div style="font-size: 2rem; font-weight: 800; color: #1e293b; margin-top: 0.5rem;">
+      ৳{{ statement.total_sales }}
+    </div>
+    <div style="color: #64748b; font-size: 0.8rem; margin-top: 0.25rem;">{{ statement.month_name }} {{ statement.year }}</div>
+  </div>
+  <div style="background: #fff; border-radius: 0.75rem; padding: 1.5rem; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+    <div style="color: #64748b; font-size: 0.85rem; font-weight: 600;">TOTAL MONTH RENT</div>
+    <div style="font-size: 2rem; font-weight: 800; color: #2563eb; margin-top: 0.5rem;">
+      ৳{{ statement.total_rent }}
+    </div>
+    <div style="color: #64748b; font-size: 0.8rem; margin-top: 0.25rem;">Rounded to nearest whole BDT</div>
+  </div>
+</div>
+
+<!-- Daily Statement Table -->
+<h3 style="margin-bottom: 1rem;">Daily Breakdown: {{ statement.month_name }} {{ statement.year }}</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Daily Sales (BDT)</th>
+      <th>Active Rule</th>
+      <th>Floor (BDT)</th>
+      <th>Percent</th>
+      <th style="text-align: right;">Calculated Rent (BDT)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for day in statement.days %}
+    <tr>
+      <td style="font-weight: 600;">{{ day.date|date:"Y-m-d (D)" }}</td>
+      <td>৳{{ day.sales }}</td>
+      <td>
+        {% if day.rule %}
+        <span style="font-size: 0.85rem; color: #334155;">From {{ day.rule.effective_from }}</span>
+        {% else %}
+        <span style="color: #94a3b8; font-size: 0.85rem;">None</span>
+        {% endif %}
+      </td>
+      <td>৳{{ day.floor }}</td>
+      <td>{{ day.percent }}%</td>
+      <td style="text-align: right; font-weight: 700; color: #1e3a8a;">
+        ৳{{ day.rent }}
+      </td>
+    </tr>
+    {% endfor %}
+    <tr style="background: #f8fafc; font-weight: 800; border-top: 2px solid #cbd5e1;">
+      <td>TOTAL</td>
+      <td>৳{{ statement.total_sales }}</td>
+      <td colspan="3"></td>
+      <td style="text-align: right; color: #2563eb; font-size: 1.1rem;">৳{{ statement.total_rent }}</td>
+    </tr>
+  </tbody>
+</table>
+{% endblock %}

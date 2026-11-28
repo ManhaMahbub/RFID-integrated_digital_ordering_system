@@ -21,6 +21,9 @@
       <a href="{% url 'staff:history' %}" class="sidebar-link {% if 'history' in request.resolver_match.url_name %}active{% endif %}">
         📜 Order History
       </a>
+      <a href="{% url 'staff:rent_statement' %}" class="sidebar-link {% if 'rent' in request.resolver_match.url_name %}active{% endif %}">
+        🏢 Rent Statement
+      </a>
       <a href="/admin/" class="sidebar-link" target="_blank">
         ⚙️ Django Admin
       </a>

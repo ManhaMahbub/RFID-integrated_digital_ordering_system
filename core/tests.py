@@ -9,15 +9,28 @@ from PIL import Image
 
 from .admin import OrderStatusEventAdmin, PriceChangeAdmin
 from .forms import MenuItemForm
-from .models import Account, LedgerEntry, MenuItem, Order, OrderItem, OrderStatusEvent, PriceChange
+from .models import (
+    Account,
+    LedgerEntry,
+    MenuItem,
+    Order,
+    OrderItem,
+    OrderStatusEvent,
+    PriceChange,
+    RentRule,
+)
 from .services import (
+    AccountLocked,
     AlreadyPaid,
+    DHAKA_TZ,
     InsufficientBalance,
     InvalidPin,
     InvalidStatusTransition,
     ItemPriceChanged,
     ItemUnavailable,
+    calculate_month_rent,
     create_order,
+    get_daily_rent,
     pay_order,
     top_up,
     update_order_status,
@@ -475,4 +488,214 @@ class StudentBalanceTests(TestCase):
         response = self.client.post(reverse("me:logout"))
         self.assertRedirects(response, reverse("me:index"))
         self.assertNotIn("me_account_id", self.client.session)
+
+
+class RentStatementTests(TestCase):
+    def setUp(self):
+        from datetime import date
+        self.rule = RentRule.objects.create(
+            floor_bdt_per_day=Decimal("500.00"),
+            percent=Decimal("10.00"),
+            effective_from=date(2026, 1, 1),
+        )
+        user = get_user_model().objects.create_user("rent_student")
+        self.account = Account.objects.create(user=user, card_uid="CARD-RENT")
+        self.account.set_pin("1111")
+        self.account.save()
+        top_up(self.account, "50000.00", "rent-setup-topup")
+        self.item = MenuItem.objects.create(name="Rent Item", price=Decimal("100.00"))
+
+    def create_sale_at(self, amount, dt_dhaka, key):
+        """Helper to create a PURCHASE ledger entry at a specific Asia/Dhaka datetime."""
+        order = create_order(self.account, [(self.item.pk, 1)])
+        entry = LedgerEntry.objects.create(
+            account=self.account,
+            amount=-Decimal(str(amount)),
+            kind=LedgerEntry.PURCHASE,
+            order=order,
+            idempotency_key=key,
+        )
+        # Update created_at timestamp to target datetime
+        LedgerEntry.objects.filter(pk=entry.pk).update(created_at=dt_dhaka)
+        return entry
+
+    def test_zero_sales_day(self):
+        from datetime import date
+        d = date(2026, 3, 10)
+        res = get_daily_rent(d)
+        self.assertEqual(res["sales"], Decimal("0"))
+        self.assertEqual(res["rent"], Decimal("500"))  # Floor applied
+
+    def test_crossover_point_floor_vs_percentage(self):
+        from datetime import date, datetime
+        # On 2026-03-15: Sales = 4,000 -> 10% = 400 < 500 floor -> rent is 500
+        dt = datetime(2026, 3, 15, 12, 0, tzinfo=DHAKA_TZ)
+        self.create_sale_at(4000, dt, "sale-cross-1")
+        res1 = get_daily_rent(date(2026, 3, 15))
+        self.assertEqual(res1["sales"], Decimal("4000"))
+        self.assertEqual(res1["rent"], Decimal("500"))
+
+        # On 2026-03-16: Sales = 6,000 -> 10% = 600 > 500 floor -> rent is 600
+        dt2 = datetime(2026, 3, 16, 12, 0, tzinfo=DHAKA_TZ)
+        self.create_sale_at(6000, dt2, "sale-cross-2")
+        res2 = get_daily_rent(date(2026, 3, 16))
+        self.assertEqual(res2["sales"], Decimal("6000"))
+        self.assertEqual(res2["rent"], Decimal("600"))
+
+    def test_rounding_to_whole_bdt(self):
+        from datetime import date, datetime
+        # Sales = 5015 -> 10% = 501.50 -> rounded to 502
+        dt = datetime(2026, 3, 20, 14, 0, tzinfo=DHAKA_TZ)
+        self.create_sale_at(5015, dt, "sale-round-test")
+        res = get_daily_rent(date(2026, 3, 20))
+        self.assertEqual(res["rent"], Decimal("502"))
+
+    def test_day_boundary_dhaka_midnight(self):
+        from datetime import date, datetime
+        # Day 1: 2026-04-01 23:59 Asia/Dhaka
+        dt_day1 = datetime(2026, 4, 1, 23, 59, 0, tzinfo=DHAKA_TZ)
+        self.create_sale_at(3000, dt_day1, "sale-boundary-day1")
+
+        # Day 2: 2026-04-02 00:01 Asia/Dhaka
+        dt_day2 = datetime(2026, 4, 2, 0, 1, 0, tzinfo=DHAKA_TZ)
+        self.create_sale_at(7000, dt_day2, "sale-boundary-day2")
+
+        res_day1 = get_daily_rent(date(2026, 4, 1))
+        res_day2 = get_daily_rent(date(2026, 4, 2))
+
+        self.assertEqual(res_day1["sales"], Decimal("3000"))
+        self.assertEqual(res_day1["rent"], Decimal("500"))  # 10% = 300 < 500
+
+        self.assertEqual(res_day2["sales"], Decimal("7000"))
+        self.assertEqual(res_day2["rent"], Decimal("700"))  # 10% = 700 > 500
+
+    def test_spreadsheet_fixture(self):
+        from datetime import datetime
+        # Spreadsheet Fixture across May 2026:
+        # Day 1: 0 sales -> floor 500 -> rent 500
+        # Day 2: 3,500 sales -> 10% = 350 < 500 -> rent 500
+        # Day 3: 5,000 sales -> 10% = 500 == 500 -> rent 500
+        # Day 4: 7,500 sales -> 10% = 750 > 500 -> rent 750
+        # Day 5: 12,345 sales -> 10% = 1234.50 -> rent 1235
+        # Total expected rent for these 5 days = 500 + 500 + 500 + 750 + 1235 = 3485
+        fixture = [
+            (1, 0, 500),
+            (2, 3500, 500),
+            (3, 5000, 500),
+            (4, 7500, 750),
+            (5, 12345, 1235),
+        ]
+        for d, sales, expected_rent in fixture:
+            if sales > 0:
+                dt = datetime(2026, 5, d, 12, 0, tzinfo=DHAKA_TZ)
+                self.create_sale_at(sales, dt, f"fixture-sale-{d}")
+
+        statement = calculate_month_rent(2026, 5)
+        for d, expected_sales, expected_rent in fixture:
+            day_result = statement["days"][d - 1]
+            self.assertEqual(day_result["sales"], Decimal(str(expected_sales)))
+            self.assertEqual(day_result["rent"], Decimal(str(expected_rent)))
+
+    def test_staff_rent_view_and_csv_export(self):
+        client = Client()
+        staff = get_user_model().objects.create_user("rent_staff", password="password", is_staff=True)
+        client.login(username="rent_staff", password="password")
+
+        # HTML page
+        resp = client.get(reverse("staff:rent_statement"), {"year": 2026, "month": 3})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Rent Statement (Asia/Dhaka)")
+        self.assertContains(resp, "TOTAL MONTH RENT")
+
+        # CSV export
+        csv_resp = client.get(reverse("staff:rent_statement_csv"), {"year": 2026, "month": 3})
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp["Content-Type"], "text/csv; charset=utf-8")
+        content = b"".join(csv_resp.streaming_content).decode("utf-8")
+        self.assertIn("Canteen Rent Statement - March 2026", content)
+        self.assertIn("Daily Sales (BDT)", content)
+        self.assertIn("TOTAL", content)
+
+
+class LockoutTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        user = get_user_model().objects.create_user("lockout_user")
+        self.account = Account.objects.create(user=user, card_uid="CARD-LOCK")
+        self.account.set_pin("1234")
+        self.account.save()
+        top_up(self.account, "5000.00", "topup-lockout")
+        self.item = MenuItem.objects.create(name="Tea", price=Decimal("20.00"))
+
+    def test_5_failed_pins_locks_account_in_kiosk_pay(self):
+        order = create_order(self.account, [(self.item.pk, 1)])
+        # 4 wrong pins: still raises InvalidPin
+        for i in range(1, 5):
+            with self.assertRaises(InvalidPin):
+                pay_order(order.pk, "9999", f"lock-pay-{i}")
+        self.account.refresh_from_db()
+        self.assertFalse(self.account.is_locked())
+        self.assertEqual(self.account.failed_pin_attempts, 4)
+
+        # 5th wrong pin: triggers lockout
+        with self.assertRaises(InvalidPin):
+            pay_order(order.pk, "9999", "lock-pay-5")
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_locked())
+        self.assertEqual(self.account.failed_pin_attempts, 5)
+
+        # 6th attempt: raises AccountLocked even with correct PIN
+        with self.assertRaises(AccountLocked):
+            pay_order(order.pk, "1234", "lock-pay-6")
+
+    def test_5_failed_pins_locks_account_in_me(self):
+        # Submit 5 wrong PINs to /me/
+        for _ in range(5):
+            self.client.post(reverse("me:index"), {"card_uid": "CARD-LOCK", "pin": "0000"})
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_locked())
+
+        # 6th attempt with correct PIN is blocked
+        resp = self.client.post(reverse("me:index"), {"card_uid": "CARD-LOCK", "pin": "1234"})
+        self.assertContains(resp, "temporarily locked")
+        self.assertNotIn("me_account_id", self.client.session)
+
+    def test_lockout_expires_after_15_minutes(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        order = create_order(self.account, [(self.item.pk, 1)])
+        for i in range(5):
+            try:
+                pay_order(order.pk, "0000", f"exp-pay-{i}")
+            except InvalidPin:
+                pass
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_locked())
+
+        # Simulate 16 minutes passing
+        self.account.locked_until = timezone.now() - timedelta(minutes=1)
+        self.account.save(update_fields=["locked_until"])
+        self.assertFalse(self.account.is_locked())
+
+        # Now correct PIN succeeds
+        paid = pay_order(order.pk, "1234", "exp-pay-success")
+        self.assertEqual(paid.status, Order.RECEIVED)
+
+    def test_successful_pin_resets_failure_counter(self):
+        order1 = create_order(self.account, [(self.item.pk, 1)])
+        # 2 wrong attempts
+        with self.assertRaises(InvalidPin):
+            pay_order(order1.pk, "0000", "rst-1")
+        with self.assertRaises(InvalidPin):
+            pay_order(order1.pk, "0000", "rst-2")
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.failed_pin_attempts, 2)
+
+        # 1 successful attempt
+        pay_order(order1.pk, "1234", "rst-success")
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.failed_pin_attempts, 0)
+        self.assertIsNone(self.account.locked_until)
+
 
