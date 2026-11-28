@@ -1,0 +1,71 @@
+<div class="queue-grid">
+  {% for order in queue %}
+  <div class="order-card" style="border-top: 4px solid {% if order.status == 'RECEIVED' %}#3b82f6{% elif order.status == 'PREPARING' %}#f59e0b{% elif order.status == 'READY' %}#10b981{% else %}#64748b{% endif %};">
+    <div>
+      <div class="order-header">
+        <span class="order-num">{{ order.number }}</span>
+        <span class="status-badge status-{{ order.status }}">
+          {{ order.get_status_display }}
+        </span>
+      </div>
+
+      <div style="font-size: 0.85rem; color: #64748b;">
+        <span>Card: {{ order.account.masked_card }}</span> • 
+        <span>{{ order.created_at|date:"H:i" }}</span>
+      </div>
+
+      <ul class="order-items-list">
+        {% for oi in order.items.all %}
+        <li class="order-item-row">
+          <span style="font-weight: 600;">{{ oi.quantity }}× {{ oi.menu_item.name }}</span>
+          <span style="color: #64748b;">৳{{ oi.subtotal }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <div style="text-align: right; font-weight: 700; margin-top: 0.5rem;">
+        Total: ৳{{ order.total }}
+      </div>
+
+      <div style="margin-top: 1rem; border-top: 1px dashed #e2e8f0; padding-top: 0.5rem;">
+        <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;">Transition History:</span>
+        {% for event in order.status_events.all %}
+        <div class="order-history-badge">
+          → {{ event.get_status_display }} ({{ event.changed_at|date:"H:i:s" }}{% if event.changed_by %} by {{ event.changed_by.username }}{% else %} via kiosk{% endif %})
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div>
+      {% if order.status == 'RECEIVED' %}
+      <form method="POST" action="{% url 'staff:order_advance' order.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-advance" style="background: #f59e0b;">
+          Start Preparing ➔
+        </button>
+      </form>
+      {% elif order.status == 'PREPARING' %}
+      <form method="POST" action="{% url 'staff:order_advance' order.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-advance" style="background: #10b981;">
+          Mark as Ready ➔
+        </button>
+      </form>
+      {% elif order.status == 'READY' %}
+      <form method="POST" action="{% url 'staff:order_advance' order.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-advance" style="background: #475569;">
+          Complete & Serve ➔
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div style="grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; background: #fff; border-radius: 0.75rem;">
+    <div style="font-size: 3rem; margin-bottom: 1rem;">☕</div>
+    <h3>No active orders in the queue!</h3>
+    <p style="color: #64748b; margin-top: 0.5rem;">New customer orders will appear here automatically.</p>
+  </div>
+  {% endfor %}
+</div>

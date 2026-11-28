@@ -71,6 +71,7 @@ def cart(request):
             mi = MenuItem.objects.get(pk=item_id)
             cart_items.append({
                 "id": item_id,
+                "name": mi.name,
                 "menu_item": mi,
                 "qty": data["qty"],
                 "unit_price": Decimal(data["unit_price"]),

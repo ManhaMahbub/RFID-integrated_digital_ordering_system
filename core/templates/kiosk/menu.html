@@ -1,0 +1,74 @@
+{% extends "kiosk/base_kiosk.html" %}
+
+{% block title %}Menu - Campus Canteen{% endblock %}
+{% block cart_badge %}{{ cart_count }}{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+  <h2>Today's Menu</h2>
+  <a href="{% url 'kiosk:cart' %}" class="btn-kiosk-start" style="font-size: 1rem; padding: 0.75rem 1.5rem; border-radius: 0.5rem;">
+    View Cart (৳{{ cart_total|default:"0.00" }}) ➔
+  </a>
+</div>
+
+{% if categories %}
+<div class="category-tabs">
+  <button class="category-tab active" onclick="filterCategory('ALL')">All Items</button>
+  {% for cat in categories %}
+  <button class="category-tab" onclick="filterCategory('{{ cat }}')">{{ cat }}</button>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="menu-grid">
+  {% for item in items %}
+  <div class="menu-card" data-category="{{ item.category|default:'General' }}">
+    {% if item.thumbnail %}
+    <img src="{{ item.thumbnail.url }}" alt="{{ item.name }}" class="menu-card-img">
+    {% elif item.image %}
+    <img src="{{ item.image.url }}" alt="{{ item.name }}" class="menu-card-img">
+    {% else %}
+    <div class="menu-card-img" style="display: flex; align-items: center; justify-content: center; font-size: 3rem; background: #e2e8f0;">
+      🍲
+    </div>
+    {% endif %}
+    
+    <div class="menu-card-body">
+      <div>
+        <h3 class="menu-item-name">{{ item.name }}</h3>
+        <p class="menu-item-cat">{{ item.category|default:"General" }}</p>
+      </div>
+      <div>
+        <div class="menu-item-price">৳{{ item.price }}</div>
+        <form method="POST" action="{% url 'kiosk:cart_add' item.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-add-cart {% if item.pk in cart_ids %}added{% endif %}">
+            {% if item.pk in cart_ids %}Add More (+){% else %}Add to Cart{% endif %}
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <p style="grid-column: 1 / -1; text-align: center; color: #64748b; padding: 3rem;">
+    No items currently available. Please check back soon!
+  </p>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function filterCategory(cat) {
+  document.querySelectorAll('.category-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.querySelectorAll('.menu-card').forEach(card => {
+    if (cat === 'ALL' || card.getAttribute('data-category') === cat) {
+      card.style.display = 'flex';
+    } else {
+      card.style.display = 'none';
+    }
+  });
+}
+</script>
+{% endblock %}

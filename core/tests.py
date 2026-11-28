@@ -1,12 +1,26 @@
+import io
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from django.urls import reverse
+from PIL import Image
 
-from .models import Account, LedgerEntry, MenuItem, Order
+from .admin import OrderStatusEventAdmin, PriceChangeAdmin
+from .forms import MenuItemForm
+from .models import Account, LedgerEntry, MenuItem, Order, OrderItem, OrderStatusEvent, PriceChange
 from .services import (
-    AlreadyPaid, InsufficientBalance, InvalidPin, ItemUnavailable,
-    create_order, pay_order, top_up,
+    AlreadyPaid,
+    InsufficientBalance,
+    InvalidPin,
+    InvalidStatusTransition,
+    ItemPriceChanged,
+    ItemUnavailable,
+    create_order,
+    pay_order,
+    top_up,
+    update_order_status,
 )
 
 
@@ -78,3 +92,309 @@ class LedgerTests(TestCase):
     def test_topup_retry_credits_once(self):
         top_up(self.account, "500", "topup-1")  # same key as setUp
         self.assertEqual(self.account.balance, Decimal("500"))
+
+
+class PaymentGuardTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user("guard_user")
+        self.account = Account.objects.create(user=user, card_uid="CARD-GUARD")
+        self.account.set_pin("1111")
+        self.account.save()
+        top_up(self.account, "1000", "guard-topup")
+        self.item = MenuItem.objects.create(name="Burger", price=Decimal("140.00"), available=True)
+
+    def test_price_snapshot_after_price_change(self):
+        order = create_order(self.account, [(self.item.pk, 2)])
+        self.item.price = Decimal("160.00")
+        self.item.save()
+        order_item = order.items.first()
+        self.assertEqual(order_item.unit_price, Decimal("140.00"))
+        self.assertEqual(order.total, Decimal("280.00"))
+
+    def test_payment_blocks_if_price_changed_before_payment(self):
+        order = create_order(self.account, [(self.item.pk, 1)])
+        self.item.price = Decimal("150.00")
+        self.item.save()
+        with self.assertRaises(ItemPriceChanged):
+            pay_order(order.pk, "1111", "key-price-changed")
+
+    def test_payment_blocks_if_item_made_unavailable_before_payment(self):
+        order = create_order(self.account, [(self.item.pk, 1)])
+        self.item.available = False
+        self.item.save()
+        with self.assertRaises(ItemUnavailable):
+            pay_order(order.pk, "1111", "key-item-unavailable")
+
+
+class StatusTransitionTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user("staff_trans", is_staff=True)
+        self.staff_user = user
+        account = Account.objects.create(
+            user=get_user_model().objects.create_user("student_trans"),
+            card_uid="CARD-TRANS",
+        )
+        account.set_pin("1111")
+        account.save()
+        top_up(account, "500", "topup-trans")
+        item = MenuItem.objects.create(name="Tea", price=Decimal("20.00"))
+        self.order = create_order(account, [(item.pk, 1)])
+        pay_order(self.order.pk, "1111", "pay-trans")
+        self.order.refresh_from_db()
+
+    def test_valid_forward_transitions(self):
+        self.assertEqual(self.order.status, Order.RECEIVED)
+        update_order_status(self.order, Order.PREPARING, actor=self.staff_user)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.PREPARING)
+
+        update_order_status(self.order, Order.READY, actor=self.staff_user)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.READY)
+
+        update_order_status(self.order, Order.SERVED, actor=self.staff_user)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.SERVED)
+
+    def test_backward_transition_rejected(self):
+        update_order_status(self.order, Order.PREPARING, actor=self.staff_user)
+        with self.assertRaises(InvalidStatusTransition):
+            update_order_status(self.order, Order.RECEIVED, actor=self.staff_user)
+
+    def test_skip_transition_rejected(self):
+        with self.assertRaises(InvalidStatusTransition):
+            update_order_status(self.order, Order.READY, actor=self.staff_user)
+
+    def test_transition_from_served_rejected(self):
+        update_order_status(self.order, Order.PREPARING, actor=self.staff_user)
+        update_order_status(self.order, Order.READY, actor=self.staff_user)
+        update_order_status(self.order, Order.SERVED, actor=self.staff_user)
+        with self.assertRaises(InvalidStatusTransition):
+            update_order_status(self.order, Order.PREPARING, actor=self.staff_user)
+
+    def test_order_status_event_logged(self):
+        update_order_status(self.order, Order.PREPARING, actor=self.staff_user)
+        event = self.order.status_events.filter(status=Order.PREPARING).first()
+        self.assertIsNotNone(event)
+        self.assertEqual(event.changed_by, self.staff_user)
+
+
+class PinHashTests(TestCase):
+    def test_pin_is_not_stored_as_plaintext(self):
+        user = get_user_model().objects.create_user("pin_user")
+        account = Account(user=user, card_uid="CARD-PIN1")
+        account.set_pin("1234")
+        account.save()
+        self.assertNotEqual(account.pin_hash, "1234")
+        self.assertNotIn("1234", account.pin_hash)
+        self.assertTrue(account.pin_hash.startswith("pbkdf2_"))
+
+    def test_pin_check_succeeds_and_fails_appropriately(self):
+        user = get_user_model().objects.create_user("pin_user_2")
+        account = Account(user=user, card_uid="CARD-PIN2")
+        account.set_pin("5678")
+        account.save()
+        self.assertTrue(account.check_pin("5678"))
+        self.assertFalse(account.check_pin("0000"))
+
+
+class MaskedCardTests(TestCase):
+    def test_masked_card_shows_last_four(self):
+        user = get_user_model().objects.create_user("mask_u1")
+        account = Account(user=user, card_uid="CARD0001")
+        self.assertEqual(account.masked_card, "****0001")
+
+    def test_short_card_masking(self):
+        user = get_user_model().objects.create_user("mask_u2")
+        account = Account(user=user, card_uid="12")
+        self.assertEqual(account.masked_card, "****")
+
+
+class AccessControlTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.student = get_user_model().objects.create_user("student_acl", password="pass")
+        self.staff = get_user_model().objects.create_user("staff_acl", password="pass", is_staff=True)
+
+    def test_anonymous_user_redirected_from_staff_orders(self):
+        response = self.client.get(reverse("staff:orders"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response.url)
+
+    def test_anonymous_user_redirected_from_staff_menu(self):
+        response = self.client.get(reverse("staff:menu_list"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response.url)
+
+    def test_non_staff_user_gets_403_on_staff_orders(self):
+        self.client.login(username="student_acl", password="pass")
+        response = self.client.get(reverse("staff:orders"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_user_can_access_staff_pages(self):
+        self.client.login(username="staff_acl", password="pass")
+        response = self.client.get(reverse("staff:orders"))
+        self.assertEqual(response.status_code, 200)
+
+
+class KioskViewTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.item = MenuItem.objects.create(name="Kiosk Burger", price=Decimal("150.00"), available=True)
+        self.archived_item = MenuItem.objects.create(name="Old Item", price=Decimal("100.00"), archived=True)
+        user = get_user_model().objects.create_user("kiosk_cust")
+        self.account = Account.objects.create(user=user, card_uid="CARD-KIOSK")
+        self.account.set_pin("1111")
+        self.account.save()
+        top_up(self.account, "500.00", "kiosk-topup")
+
+    def test_welcome_page_renders(self):
+        response = self.client.get(reverse("kiosk:welcome"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Hungry? Order in Seconds")
+
+    def test_menu_page_shows_only_available_unarchived_items(self):
+        response = self.client.get(reverse("kiosk:menu"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Kiosk Burger")
+        self.assertNotContains(response, "Old Item")
+
+    def test_cart_add_and_view(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        response = self.client.get(reverse("kiosk:cart"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Kiosk Burger")
+        self.assertContains(response, "150.00")
+
+    def test_cart_clear(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        response = self.client.post(reverse("kiosk:cart_clear"))
+        self.assertRedirects(response, reverse("kiosk:welcome"))
+        cart_resp = self.client.get(reverse("kiosk:cart"))
+        self.assertContains(cart_resp, "Your cart is currently empty")
+
+    def test_order_created_only_when_payment_succeeds(self):
+        # Add to cart
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        # Submit card
+        self.client.post(reverse("kiosk:pay"), {"card_uid": "CARD-KIOSK"})
+        # Wrong pin -> no order created
+        self.client.post(reverse("kiosk:pin"), {"pin": "0000"})
+        self.assertEqual(Order.objects.count(), 0)
+        # Correct pin -> order created and paid
+        self.client.post(reverse("kiosk:pin"), {"pin": "1111"})
+        self.assertEqual(Order.objects.count(), 1)
+        order = Order.objects.first()
+        self.assertEqual(order.status, Order.RECEIVED)
+
+    def test_receipt_live_status_api(self):
+        order = create_order(self.account, [(self.item.pk, 1)])
+        pay_order(order.pk, "1111", "key-receipt-test")
+        response = self.client.get(reverse("kiosk:api_order_status", args=[order.pk]))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["status"], Order.RECEIVED)
+        self.assertEqual(len(data["events"]), 1)
+
+
+class HistoryFilterTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.staff = get_user_model().objects.create_user("staff_hist", password="pass", is_staff=True)
+        user = get_user_model().objects.create_user("stud_hist")
+        account = Account.objects.create(user=user, card_uid="CARD-HIST")
+        account.set_pin("1111")
+        account.save()
+        top_up(account, "1000", "hist-topup")
+        item = MenuItem.objects.create(name="Roll", price=Decimal("60.00"))
+        self.order1 = create_order(account, [(item.pk, 1)])
+        pay_order(self.order1.pk, "1111", "hist-pay-1")
+
+    def test_history_requires_staff(self):
+        response = self.client.get(reverse("staff:history"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_history_filters_by_order_number(self):
+        self.client.login(username="staff_hist", password="pass")
+        response = self.client.get(reverse("staff:history"), {"order_number": self.order1.number})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.order1.number)
+
+    def test_history_filters_by_status(self):
+        self.client.login(username="staff_hist", password="pass")
+        response = self.client.get(reverse("staff:history"), {"status": Order.RECEIVED})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.order1.number)
+
+    def test_history_csv_export(self):
+        self.client.login(username="staff_hist", password="pass")
+        response = self.client.get(reverse("staff:history_csv"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        content = b"".join(response.streaming_content).decode("utf-8")
+        self.assertIn("Order #", content)
+        self.assertIn(self.order1.number, content)
+
+
+class ImageValidationTests(TestCase):
+    def make_image_file(self, fmt="JPEG", size=(100, 100)):
+        buf = io.BytesIO()
+        img = Image.new("RGB", size, color="blue")
+        img.save(buf, format=fmt)
+        ext = "jpg" if fmt == "JPEG" else fmt.lower()
+        return SimpleUploadedFile(f"test.{ext}", buf.getvalue(), content_type=f"image/{fmt.lower()}")
+
+    def test_valid_jpeg_png_webp_accepted(self):
+        for fmt, ct in [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")]:
+            img_file = self.make_image_file(fmt)
+            form = MenuItemForm(
+                data={"name": f"Item {fmt}", "price": "100.00", "available": True},
+                files={"image": img_file},
+            )
+            self.assertTrue(form.is_valid(), f"{fmt} should be accepted: {form.errors}")
+
+    def test_invalid_image_type_rejected(self):
+        bad_file = SimpleUploadedFile("test.txt", b"plain text", content_type="text/plain")
+        form = MenuItemForm(
+            data={"name": "Bad File", "price": "50.00"},
+            files={"image": bad_file},
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("image", form.errors)
+
+    def test_image_exceeding_2mb_rejected(self):
+        large_bytes = b"0" * (2 * 1024 * 1024 + 100)
+        oversized = SimpleUploadedFile("big.jpg", large_bytes, content_type="image/jpeg")
+        form = MenuItemForm(
+            data={"name": "Big Image", "price": "50.00"},
+            files={"image": oversized},
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("image", form.errors)
+
+
+class AuditModelTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("audit_user", is_staff=True)
+        self.item = MenuItem.objects.create(name="Audit Item", price=Decimal("100.00"))
+
+    def test_price_change_model_records_edit(self):
+        pc = PriceChange.objects.create(
+            item=self.item,
+            old_price=Decimal("100.00"),
+            new_price=Decimal("120.00"),
+            changed_by=self.user,
+        )
+        self.assertEqual(pc.old_price, Decimal("100.00"))
+        self.assertEqual(pc.new_price, Decimal("120.00"))
+        self.assertEqual(pc.changed_by, self.user)
+
+    def test_price_change_readonly_in_admin(self):
+        admin_instance = PriceChangeAdmin(PriceChange, None)
+        self.assertFalse(admin_instance.has_add_permission(None))
+        self.assertFalse(admin_instance.has_delete_permission(None))
+
+    def test_order_status_event_readonly_in_admin(self):
+        admin_instance = OrderStatusEventAdmin(OrderStatusEvent, None)
+        self.assertFalse(admin_instance.has_add_permission(None))
+        self.assertFalse(admin_instance.has_delete_permission(None))

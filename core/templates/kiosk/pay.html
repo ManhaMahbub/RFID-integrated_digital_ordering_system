@@ -1,0 +1,28 @@
+{% extends "kiosk/base_kiosk.html" %}
+
+{% block title %}Scan Card - Campus Canteen{% endblock %}
+
+{% block content %}
+<div class="kiosk-prompt-box">
+  <div style="font-size: 4rem; margin-bottom: 1rem;">💳</div>
+  <h2>Scan Student ID Card</h2>
+  <p style="color: #64748b; margin-top: 0.5rem;">Hold your RFID card near the scanner, or type your card ID below.</p>
+
+  <form method="POST" action="{% url 'kiosk:pay' %}">
+    {% csrf_token %}
+    {{ form.card_uid }}
+    {% if form.card_uid.errors %}
+    <p style="color: #dc2626; font-weight: 600; margin-bottom: 1rem;">
+      {{ form.card_uid.errors.0 }}
+    </p>
+    {% endif %}
+    <button type="submit" class="btn-kiosk-start" style="width: 100%; font-size: 1.2rem; padding: 1rem; border: none; cursor: pointer;">
+      Next: Enter PIN ➔
+    </button>
+  </form>
+  
+  <div style="margin-top: 1.5rem;">
+    <a href="{% url 'kiosk:cart' %}" style="color: #64748b; text-decoration: none;">← Back to Cart</a>
+  </div>
+</div>
+{% endblock %}
