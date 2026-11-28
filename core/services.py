@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from .models import Account, LedgerEntry, MenuItem, Order, OrderItem
+from .models import Account, LedgerEntry, MenuItem, Order, OrderItem, OrderStatusEvent
 
 
 class PaymentError(Exception):
@@ -26,7 +26,15 @@ class AccountInactive(PaymentError):
     pass
 
 
+class ItemPriceChanged(PaymentError):
+    pass
+
+
 class ItemUnavailable(Exception):
+    pass
+
+
+class InvalidStatusTransition(Exception):
     pass
 
 
@@ -72,6 +80,8 @@ def pay_order(order_id, pin, idempotency_key):
     - Retrying with the same key returns the already-paid order (no second charge).
     - Paying an already-paid order with a different key is rejected.
     - Wrong PIN, inactive account or low balance leave everything unchanged.
+    - The server recomputes the total from OrderItem rows; if any item's price
+      changed or became unavailable since the order was created, payment is blocked.
     """
     order = Order.objects.select_for_update().get(pk=order_id)
 
@@ -84,18 +94,60 @@ def pay_order(order_id, pin, idempotency_key):
     if order.status != Order.PENDING_PAYMENT:
         raise PaymentError(f"Order {order.number} is not awaiting payment.")
 
+    # Recompute total from DB — never trust client or stored total.
+    items = list(order.items.select_related("menu_item").all())
+    for oi in items:
+        if not oi.menu_item.available:
+            raise ItemUnavailable(
+                f"'{oi.menu_item.name}' is no longer available."
+            )
+        if oi.menu_item.price != oi.unit_price:
+            raise ItemPriceChanged(
+                f"Price of '{oi.menu_item.name}' changed from "
+                f"{oi.unit_price} to {oi.menu_item.price}."
+            )
+    computed_total = sum(oi.unit_price * oi.quantity for oi in items)
+
     account = Account.objects.select_for_update().get(pk=order.account_id)
     if not account.active:
         raise AccountInactive("This account is deactivated.")
     if not account.check_pin(pin):
         raise InvalidPin("Wrong PIN.")
-    if account.balance < order.total:
+    if account.balance < computed_total:
         raise InsufficientBalance("Balance is too low for this order.")
 
     LedgerEntry.objects.create(
-        account=account, amount=-order.total, kind=LedgerEntry.PURCHASE,
+        account=account, amount=-computed_total, kind=LedgerEntry.PURCHASE,
         order=order, idempotency_key=idempotency_key,
     )
     order.status = Order.RECEIVED
+    order.total = computed_total
+    order.payment_key = idempotency_key
+    order.save(update_fields=["status", "total", "payment_key"])
+
+    # Record status event (changed_by=None → kiosk/automatic)
+    OrderStatusEvent.objects.create(order=order, status=Order.RECEIVED, changed_by=None)
+
+    return order
+
+
+@transaction.atomic
+def update_order_status(order, new_status, actor=None):
+    """Advance order to new_status. Forward-only transitions only.
+
+    Raises InvalidStatusTransition if the transition is not permitted.
+    Actor is the staff Django User making the change, or None for system transitions.
+    """
+    order = Order.objects.select_for_update().get(pk=order.pk)
+
+    allowed_next = Order.NEXT_STATUS.get(order.status)
+    if new_status is None or new_status != allowed_next:
+        raise InvalidStatusTransition(
+            f"Cannot move '{order.status}' → '{new_status}'. "
+            f"Allowed next: '{allowed_next}'."
+        )
+
+    order.status = new_status
     order.save(update_fields=["status"])
+    OrderStatusEvent.objects.create(order=order, status=new_status, changed_by=actor)
     return order
