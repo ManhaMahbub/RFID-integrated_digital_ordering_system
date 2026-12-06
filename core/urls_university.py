@@ -6,4 +6,5 @@ app_name = "university"
 
 urlpatterns = [
     path("", v.dashboard, name="dashboard"),
+    path("accounts/", v.accounts_list, name="accounts"),
 ]

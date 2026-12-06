@@ -15,6 +15,9 @@
       <a href="{% url 'university:dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
         📊 Dashboard
       </a>
+      <a href="{% url 'university:accounts' %}" class="sidebar-link {% if request.resolver_match.url_name == 'accounts' or request.resolver_match.url_name == 'account_detail' or request.resolver_match.url_name == 'account_create' or request.resolver_match.url_name == 'account_topup' %}active{% endif %}">
+        👥 Accounts
+      </a>
       {% block extra_nav %}{% endblock %}
     </nav>
     <div style="padding: 1rem 0; border-top: 1px solid #334155;">

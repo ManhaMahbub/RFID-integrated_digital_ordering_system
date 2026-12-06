@@ -4,7 +4,8 @@ from decimal import Decimal
 from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden
 from django.shortcuts import render
 from django.utils import timezone
@@ -73,4 +74,43 @@ def dashboard(request):
         "today_topups": today_topups,
         "today_sales": today_sales,
         "today_date": now_dhaka.date(),
+    })
+
+
+@university_admin_required
+def accounts_list(request):
+    q = request.GET.get("q", "").strip()
+    account_type = request.GET.get("account_type", "").strip()
+    status = request.GET.get("status", "").strip()
+
+    qs = (
+        Account.objects.select_related("user")
+        .annotate(computed_balance=Coalesce(Sum("entries__amount"), Decimal("0.00")))
+        .order_by("full_name", "pk")
+    )
+
+    if q:
+        qs = qs.filter(
+            Q(full_name__icontains=q)
+            | Q(university_id__icontains=q)
+            | Q(card_uid__icontains=q)
+            | Q(user__username__icontains=q)
+        )
+    if account_type in dict(Account.ACCOUNT_TYPE_CHOICES):
+        qs = qs.filter(account_type=account_type)
+
+    now = timezone.now()
+    if status == "active":
+        qs = qs.filter(active=True)
+    elif status == "inactive":
+        qs = qs.filter(active=False)
+    elif status == "locked":
+        qs = qs.filter(locked_until__gt=now)
+
+    return render(request, "university/accounts_list.html", {
+        "accounts": qs,
+        "q": q,
+        "selected_type": account_type,
+        "selected_status": status,
+        "type_choices": Account.ACCOUNT_TYPE_CHOICES,
     })

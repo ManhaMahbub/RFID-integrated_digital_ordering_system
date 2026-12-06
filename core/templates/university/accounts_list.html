@@ -1,0 +1,80 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Accounts - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Card Accounts</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Search by name, university ID, or card number.</p>
+  </div>
+</div>
+
+<div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; margin-bottom: 1.5rem; border: 1px solid #e2e8f0;">
+  <form method="GET" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
+    <div style="flex: 1; min-width: 220px;">
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Search</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Name, University ID, or Card">
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Type</label>
+      <select name="account_type" class="form-select">
+        <option value="">All types</option>
+        {% for code, label in type_choices %}
+        <option value="{{ code }}" {% if selected_type == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Status</label>
+      <select name="status" class="form-select">
+        <option value="">All statuses</option>
+        <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Inactive</option>
+        <option value="locked" {% if selected_status == 'locked' %}selected{% endif %}>Locked</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.6rem 1.2rem;">Filter</button>
+      <a href="{% url 'university:accounts' %}" class="btn-action btn-secondary" style="padding: 0.6rem 1.2rem;">Reset</a>
+    </div>
+  </form>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>University ID</th>
+      <th>Card</th>
+      <th style="text-align: right;">Balance</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for acct in accounts %}
+    <tr>
+      <td style="font-weight: 700;">{{ acct.full_name|default:acct.user.username }}</td>
+      <td>{{ acct.get_account_type_display }}</td>
+      <td>{{ acct.university_id|default:"—" }}</td>
+      <td><code>{{ acct.masked_card }}</code></td>
+      <td style="text-align: right; font-weight: 700; color: #1e3a8a;">৳{{ acct.computed_balance|floatformat:2 }}</td>
+      <td>
+        {% if not acct.active %}
+          <span class="status-badge" style="background: #fee2e2; color: #b91c1c; font-size: 0.8rem; padding: 0.25rem 0.6rem;">Inactive</span>
+        {% elif acct.is_locked %}
+          <span class="status-badge" style="background: #fef3c7; color: #92400e; font-size: 0.8rem; padding: 0.25rem 0.6rem;">Locked</span>
+        {% else %}
+          <span class="status-badge" style="background: #dcfce7; color: #166534; font-size: 0.8rem; padding: 0.25rem 0.6rem;">Active</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="6" style="text-align: center; color: #64748b; padding: 2rem;">No accounts matched your filters.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1043,4 +1043,51 @@ class Phase2Item1DashboardAndRoleAccessTests(TestCase):
         self.assertEqual(resp.context["total_accounts"], 1)
 
 
+class Phase2Item2AccountsListTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        User = get_user_model()
+        self.uni_user = User.objects.create_user("uni_acct_list", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+        u1 = User.objects.create_user("st_list")
+        self.a_student = Account.objects.create(
+            user=u1, card_uid="CARD1001", account_type=Account.STUDENT,
+            full_name="Amina Rahman", university_id="STU-101", active=True,
+        )
+        u2 = User.objects.create_user("tc_list")
+        self.a_teacher = Account.objects.create(
+            user=u2, card_uid="CARD1002", account_type=Account.TEACHER,
+            full_name="Dr. Tariq Hasan", university_id="FAC-202", active=False,
+        )
+
+    def test_search_and_type_and_status_filters(self):
+        self.client.force_login(self.uni_user)
+
+        resp = self.client.get(reverse("university:accounts"), {"account_type": Account.TEACHER})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Dr. Tariq Hasan")
+        self.assertNotContains(resp, "Amina Rahman")
+
+        resp = self.client.get(reverse("university:accounts"), {"status": "active"})
+        self.assertContains(resp, "Amina Rahman")
+        self.assertNotContains(resp, "Dr. Tariq Hasan")
+
+        resp = self.client.get(reverse("university:accounts"), {"q": "STU-101"})
+        self.assertContains(resp, "Amina Rahman")
+        self.assertNotContains(resp, "Dr. Tariq Hasan")
+
+        resp = self.client.get(reverse("university:accounts"), {"q": "Tariq"})
+        self.assertContains(resp, "Dr. Tariq Hasan")
+        self.assertContains(resp, "****1002")
+        self.assertNotContains(resp, "CARD1002")
+
+        resp = self.client.get(reverse("university:accounts"), {"q": "CARD1002"})
+        self.assertContains(resp, "Dr. Tariq Hasan")
+        self.assertContains(resp, "****1002")
+
+
 
