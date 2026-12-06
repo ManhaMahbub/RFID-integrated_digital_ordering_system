@@ -1,10 +1,14 @@
 """University Console views — requires University Admin group or superuser."""
+import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from functools import wraps
 
+from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.views import redirect_to_login
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden
@@ -13,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .models import Account, ConsoleAuditLog, LedgerEntry
-from .services import DHAKA_TZ
+from .services import DHAKA_TZ, top_up
 
 
 def university_admin_required(view_func):
@@ -210,3 +214,106 @@ def account_replace_card(request, account_id):
     )
     messages.success(request, f"Card replaced. New card: {account.masked_card}.")
     return redirect("university:account_detail", account_id=account.pk)
+
+
+class AccountCreateForm(forms.Form):
+    full_name = forms.CharField(max_length=120, widget=forms.TextInput(attrs={"class": "form-control"}))
+    account_type = forms.ChoiceField(
+        choices=Account.ACCOUNT_TYPE_CHOICES,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    university_id = forms.CharField(max_length=40, widget=forms.TextInput(attrs={"class": "form-control"}))
+    card_uid = forms.CharField(max_length=32, widget=forms.TextInput(attrs={"class": "form-control"}))
+    pin1 = forms.CharField(
+        max_length=10,
+        label="PIN",
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+    pin2 = forms.CharField(
+        max_length=10,
+        label="Confirm PIN",
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+    initial_topup = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=5000,
+        label="Optional first top-up (BDT, 1–5000)",
+        widget=forms.NumberInput(attrs={"class": "form-control", "min": "1", "max": "5000", "step": "1"}),
+    )
+    initial_reference = forms.CharField(
+        required=False,
+        max_length=100,
+        label="Payment reference (if topping up)",
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+
+    def clean_card_uid(self):
+        uid = self.cleaned_data["card_uid"].strip().upper()
+        if Account.objects.filter(card_uid=uid).exists():
+            raise forms.ValidationError("An account with this card number already exists.")
+        return uid
+
+    def clean(self):
+        cleaned = super().clean()
+        pin1 = cleaned.get("pin1", "").strip()
+        pin2 = cleaned.get("pin2", "").strip()
+        if pin1 != pin2:
+            self.add_error("pin2", "PINs do not match.")
+        elif not pin1.isdigit() or not (4 <= len(pin1) <= 10):
+            self.add_error("pin1", "PIN must be 4 to 10 digits.")
+        return cleaned
+
+
+@university_admin_required
+def account_create(request):
+    if request.method == "POST":
+        form = AccountCreateForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            User = get_user_model()
+            base_username = f"card_{cd['card_uid'].lower()}"
+            username = base_username
+            if User.objects.filter(username=username).exists():
+                username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+            with transaction.atomic():
+                user = User.objects.create_user(username=username)
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+                account = Account(
+                    user=user,
+                    full_name=cd["full_name"].strip(),
+                    account_type=cd["account_type"],
+                    university_id=cd["university_id"].strip(),
+                    card_uid=cd["card_uid"],
+                    active=True,
+                )
+                account.set_pin(cd["pin1"].strip())
+                account.save()
+                ConsoleAuditLog.objects.create(
+                    action=ConsoleAuditLog.ACCOUNT_CREATE,
+                    actor=request.user,
+                    target_account=account,
+                    summary=f"Created {account.get_account_type_display()} account {account.full_name} ({account.masked_card})",
+                )
+                if cd.get("initial_topup"):
+                    amt = Decimal(cd["initial_topup"])
+                    ref = (cd.get("initial_reference") or "").strip() or "Initial top-up"
+                    top_up(
+                        account,
+                        amt,
+                        idempotency_key=f"create-topup-{uuid.uuid4()}",
+                        reference=ref,
+                        actor=request.user,
+                    )
+                    ConsoleAuditLog.objects.create(
+                        action=ConsoleAuditLog.TOPUP,
+                        actor=request.user,
+                        target_account=account,
+                        summary=f"Initial top-up ৳{amt} (ref: {ref}) for {account.full_name} ({account.masked_card})",
+                    )
+            messages.success(request, f"Account created for {account.full_name}.")
+            return redirect("university:account_detail", account_id=account.pk)
+    else:
+        form = AccountCreateForm()
+    return render(request, "university/account_create.html", {"form": form})

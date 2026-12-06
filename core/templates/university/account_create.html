@@ -1,0 +1,32 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Create Account - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Create Card Account</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Issue a new RFID canteen card account.</p>
+  </div>
+  <a href="{% url 'university:accounts' %}" class="btn-action btn-secondary" style="padding: 0.65rem 1.1rem;">← Back to Accounts</a>
+</div>
+
+<div style="background: #fff; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; max-width: 620px;">
+  <form method="POST" style="display: flex; flex-direction: column; gap: 1rem;">
+    {% csrf_token %}
+    {% for field in form %}
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem;">{{ field.label }}</label>
+      {{ field }}
+      {% if field.errors %}
+      <div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ field.errors.0 }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div style="display: flex; gap: 0.75rem; margin-top: 0.5rem;">
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.7rem 1.5rem;">Create Account</button>
+      <a href="{% url 'university:accounts' %}" class="btn-action btn-secondary" style="padding: 0.7rem 1.2rem;">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

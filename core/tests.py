@@ -1184,4 +1184,45 @@ class Phase2Item3AccountDetailActionsTests(TestCase):
         self.assertEqual(paid.status, Order.RECEIVED)
 
 
+class Phase2Item4CreateAccountTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.uni_user = get_user_model().objects.create_user("uni_creator", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+    def test_create_account_with_optional_topup_and_unique_card(self):
+        self.client.force_login(self.uni_user)
+        resp = self.client.post(reverse("university:account_create"), {
+            "full_name": "Nadia Karim",
+            "account_type": Account.TEACHER,
+            "university_id": "FAC-888",
+            "card_uid": "CARD8888",
+            "pin1": "2468",
+            "pin2": "2468",
+            "initial_topup": "500",
+            "initial_reference": "CASH-888",
+        })
+        self.assertEqual(resp.status_code, 302)
+        acct = Account.objects.get(card_uid="CARD8888")
+        self.assertEqual(acct.full_name, "Nadia Karim")
+        self.assertEqual(acct.account_type, Account.TEACHER)
+        self.assertTrue(acct.check_pin("2468"))
+        self.assertEqual(acct.balance, Decimal("500.00"))
+
+        # Duplicate card number rejected
+        dup = self.client.post(reverse("university:account_create"), {
+            "full_name": "Other User",
+            "account_type": Account.STUDENT,
+            "university_id": "STU-999",
+            "card_uid": "CARD8888",
+            "pin1": "1234",
+            "pin2": "1234",
+        })
+        self.assertEqual(dup.status_code, 200)
+        self.assertContains(dup, "already exists")
+
+
 
