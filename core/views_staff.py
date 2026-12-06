@@ -205,10 +205,14 @@ def history(request):
     paginator = Paginator(qs, 25)
     page_obj = paginator.get_page(request.GET.get("page", 1))
 
+    params = request.GET.copy()
+    params.pop("page", None)
+
     return render(request, "staff/history.html", {
         "form": form,
         "page_obj": page_obj,
         "total_count": paginator.count,
+        "query_string": params.urlencode(),
     })
 
 

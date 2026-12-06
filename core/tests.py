@@ -791,4 +791,27 @@ class Phase0MenuCartTotalTests(TestCase):
         self.assertContains(resp, "65.00")
 
 
+class Phase0HistoryPaginationTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.staff = get_user_model().objects.create_user("p0_staff_page", is_staff=True)
+        user = get_user_model().objects.create_user("p0_cust_page")
+        self.account = Account.objects.create(user=user, card_uid="CARD-PAGE")
+        self.item = MenuItem.objects.create(name="Roll", price=Decimal("30.00"))
+        for _ in range(55):
+            o = create_order(self.account, [(self.item.pk, 1)])
+            o.status = Order.RECEIVED
+            o.save(update_fields=["status"])
+
+    def test_history_page_2_strips_existing_page_param(self):
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("staff:history"), {"page": "2", "status": "RECEIVED"})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('href="?page=1&status=RECEIVED"', html)
+        self.assertIn('href="?page=3&status=RECEIVED"', html)
+        self.assertNotIn("page=1&page=2", html)
+        self.assertNotIn("page=3&page=2", html)
+
+
 

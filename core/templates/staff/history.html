@@ -84,13 +84,13 @@
 {% if page_obj.has_other_pages %}
 <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem;">
   {% if page_obj.has_previous %}
-  <a href="?page={{ page_obj.previous_page_number }}&{{ request.GET.urlencode }}" class="btn-action btn-secondary">Previous</a>
+  <a href="?page={{ page_obj.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn-action btn-secondary">Previous</a>
   {% endif %}
   <span style="padding: 0.4rem 0.8rem; font-weight: 600;">
     Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
   </span>
   {% if page_obj.has_next %}
-  <a href="?page={{ page_obj.next_page_number }}&{{ request.GET.urlencode }}" class="btn-action btn-secondary">Next</a>
+  <a href="?page={{ page_obj.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn-action btn-secondary">Next</a>
   {% endif %}
 </div>
 {% endif %}
