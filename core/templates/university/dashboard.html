@@ -1,0 +1,51 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Dashboard - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">University Console Dashboard</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Overview for {{ today_date|date:"Y-m-d" }} (Asia/Dhaka)</p>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Total Card Balances</div>
+    <div style="font-size: 1.85rem; font-weight: 800; color: #1e3a8a; margin-top: 0.35rem;">৳{{ total_balances|floatformat:2 }}</div>
+  </div>
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Today's Top-ups</div>
+    <div style="font-size: 1.85rem; font-weight: 800; color: #16a34a; margin-top: 0.35rem;">৳{{ today_topups|floatformat:2 }}</div>
+  </div>
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Today's Sales</div>
+    <div style="font-size: 1.85rem; font-weight: 800; color: #2563eb; margin-top: 0.35rem;">৳{{ today_sales|floatformat:2 }}</div>
+  </div>
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Total Card Accounts</div>
+    <div style="font-size: 1.85rem; font-weight: 800; color: #0f172a; margin-top: 0.35rem;">{{ total_accounts }}</div>
+  </div>
+</div>
+
+<div style="background: #fff; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+  <h2 style="font-size: 1.15rem; margin-bottom: 1rem;">Accounts by Type</h2>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Account Type</th>
+        <th style="text-align: right;">Count</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in accounts_by_type %}
+      <tr>
+        <td style="font-weight: 600;">{{ row.label }}</td>
+        <td style="text-align: right; font-weight: 700;">{{ row.count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

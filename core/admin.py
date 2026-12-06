@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from .models import (
     Account,
+    ConsoleAuditLog,
     LedgerEntry,
     MenuItem,
     Order,
@@ -14,7 +15,7 @@ from .models import (
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     exclude = ("pin_hash",)
-    list_display = ("user", "masked_card", "active", "failed_pin_attempts", "locked_until")
+    list_display = ("user", "full_name", "account_type", "university_id", "masked_card", "active", "failed_pin_attempts", "locked_until")
 
 
 admin.site.register(MenuItem)
@@ -82,4 +83,16 @@ class RentRuleAdmin(admin.ModelAdmin):
     list_display = ("effective_from", "floor_bdt_per_day", "percent")
     list_filter = ("effective_from",)
     ordering = ("-effective_from",)
+
+
+@admin.register(ConsoleAuditLog)
+class ConsoleAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "action", "actor", "target_account", "target_user", "summary")
+    readonly_fields = [f.name for f in ConsoleAuditLog._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 

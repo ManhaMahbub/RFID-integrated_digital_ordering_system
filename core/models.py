@@ -13,7 +13,21 @@ class Account(models.Model):
     entries, so it cannot drift from the transaction history.
     """
 
+    STUDENT = "STUDENT"
+    TEACHER = "TEACHER"
+    UNIVERSITY_STAFF = "UNIVERSITY_STAFF"
+    ACCOUNT_TYPE_CHOICES = [
+        (STUDENT, "Student"),
+        (TEACHER, "Teacher"),
+        (UNIVERSITY_STAFF, "University Staff"),
+    ]
+
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    account_type = models.CharField(
+        max_length=20, choices=ACCOUNT_TYPE_CHOICES, default=STUDENT
+    )
+    full_name = models.CharField(max_length=120, blank=True, default="")
+    university_id = models.CharField(max_length=40, blank=True, default="")
     card_uid = models.CharField(max_length=32, unique=True)
     pin_hash = models.CharField(max_length=128)
     active = models.BooleanField(default=True)
@@ -170,6 +184,15 @@ class LedgerEntry(models.Model):
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
     order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.PROTECT, related_name="entries")
+    reference = models.CharField(max_length=100, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="ledger_actions",
+    )
     idempotency_key = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -202,4 +225,71 @@ class RentRule(models.Model):
 
     def __str__(self):
         return f"Effective {self.effective_from}: Floor ৳{self.floor_bdt_per_day}, {self.percent}%"
+
+
+class ConsoleAuditLog(models.Model):
+    """Append-only audit record of every University Console action."""
+
+    ACCOUNT_CREATE = "ACCOUNT_CREATE"
+    TOPUP = "TOPUP"
+    ACTIVATE = "ACTIVATE"
+    DEACTIVATE = "DEACTIVATE"
+    UNLOCK = "UNLOCK"
+    PIN_RESET = "PIN_RESET"
+    CARD_REPLACE = "CARD_REPLACE"
+    STAFF_CREATE = "STAFF_CREATE"
+    STAFF_ACTIVATE = "STAFF_ACTIVATE"
+    STAFF_DEACTIVATE = "STAFF_DEACTIVATE"
+    STAFF_PASSWORD_RESET = "STAFF_PASSWORD_RESET"
+
+    ACTION_CHOICES = [
+        (ACCOUNT_CREATE, "Account created"),
+        (TOPUP, "Top-up"),
+        (ACTIVATE, "Account activated"),
+        (DEACTIVATE, "Account deactivated"),
+        (UNLOCK, "Account unlocked"),
+        (PIN_RESET, "PIN set/reset"),
+        (CARD_REPLACE, "Card replaced"),
+        (STAFF_CREATE, "Catering staff created"),
+        (STAFF_ACTIVATE, "Catering staff activated"),
+        (STAFF_DEACTIVATE, "Catering staff deactivated"),
+        (STAFF_PASSWORD_RESET, "Catering staff password reset"),
+    ]
+
+    action = models.CharField(max_length=40, choices=ACTION_CHOICES)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="console_audit_logs",
+    )
+    target_account = models.ForeignKey(
+        Account,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="audit_logs",
+    )
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="staff_audit_logs",
+    )
+    summary = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise RuntimeError("Console audit logs are append-only and cannot be edited.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Console audit logs are append-only and cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.action} by {self.actor}"
 

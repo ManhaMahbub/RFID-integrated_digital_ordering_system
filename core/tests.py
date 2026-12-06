@@ -977,4 +977,70 @@ class Phase1DPayScanZoneTests(TestCase):
         self.assertContains(resp, "Back")
 
 
+class Phase2Item1DashboardAndRoleAccessTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        self.uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.catering_group, _ = Group.objects.get_or_create(name="Catering")
+
+        User = get_user_model()
+        self.uni_user = User.objects.create_user("uni_test", password="pw", is_staff=True)
+        self.uni_user.groups.add(self.uni_group)
+
+        self.catering_user = User.objects.create_user("cat_test", password="pw", is_staff=True)
+        self.catering_user.groups.add(self.catering_group)
+
+        self.superuser = User.objects.create_superuser("super_test", "s@example.com", "pw")
+        self.plain_user = User.objects.create_user("plain_test", password="pw")
+
+    def test_role_access_between_university_and_staff(self):
+        # Anonymous -> login
+        resp = self.client.get(reverse("university:dashboard"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login/", resp.url)
+
+        # Plain user -> 403
+        self.client.force_login(self.plain_user)
+        self.assertEqual(self.client.get(reverse("university:dashboard")).status_code, 403)
+
+        # University Admin -> 200 on console, 403 on /staff/
+        self.client.force_login(self.uni_user)
+        self.assertEqual(self.client.get(reverse("university:dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("staff:orders")).status_code, 403)
+
+        # Catering -> 200 on /staff/, 403 on console
+        self.client.force_login(self.catering_user)
+        self.assertEqual(self.client.get(reverse("staff:orders")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("university:dashboard")).status_code, 403)
+
+        # Superuser -> 200 on both
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(reverse("university:dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("staff:orders")).status_code, 200)
+
+    def test_dashboard_metrics(self):
+        User = get_user_model()
+        u1 = User.objects.create_user("dash_s1")
+        a1 = Account.objects.create(
+            user=u1, card_uid="CARD-D1", account_type=Account.STUDENT,
+            full_name="Student One", university_id="S-001",
+        )
+        a1.set_pin("1234")
+        a1.save()
+        top_up(a1, "500.00", "dash-topup-1")
+        item = MenuItem.objects.create(name="Tea", price=Decimal("20.00"))
+        order = create_order(a1, [(item.pk, 2)])
+        pay_order(order.pk, "1234", "dash-pay-1")
+
+        self.client.force_login(self.uni_user)
+        resp = self.client.get(reverse("university:dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["total_balances"], Decimal("460.00"))
+        self.assertEqual(resp.context["today_topups"], Decimal("500.00"))
+        self.assertEqual(resp.context["today_sales"], Decimal("40.00"))
+        self.assertEqual(resp.context["total_accounts"], 1)
+
+
 

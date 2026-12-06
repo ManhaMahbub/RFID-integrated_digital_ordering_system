@@ -63,7 +63,7 @@ def create_order(account, lines):
 
 
 @transaction.atomic
-def top_up(account, amount, idempotency_key):
+def top_up(account, amount, idempotency_key, reference="", note="", actor=None):
     """Credit an account. Stands in for the university recharge process."""
     amount = Decimal(amount)
     if amount <= 0:
@@ -72,7 +72,12 @@ def top_up(account, amount, idempotency_key):
     if existing:
         return existing
     return LedgerEntry.objects.create(
-        account=account, amount=amount, kind=LedgerEntry.TOPUP,
+        account=account,
+        amount=amount,
+        kind=LedgerEntry.TOPUP,
+        reference=reference,
+        note=note,
+        actor=actor,
         idempotency_key=idempotency_key,
     )
 

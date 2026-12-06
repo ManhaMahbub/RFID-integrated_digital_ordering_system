@@ -1,0 +1,46 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}University Console - Campus Canteen{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/staff.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-title">🏛️ University Console</div>
+    <nav class="sidebar-nav">
+      <a href="{% url 'university:dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+        📊 Dashboard
+      </a>
+      {% block extra_nav %}{% endblock %}
+    </nav>
+    <div style="padding: 1rem 0; border-top: 1px solid #334155;">
+      <div style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 0.5rem;">Signed in as:</div>
+      <div style="font-weight: 700; color: #fff;">{{ request.user.username }}</div>
+      <form method="POST" action="{% url 'logout' %}" style="margin-top: 0.75rem;">
+        {% csrf_token %}
+        <button type="submit" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 0.85rem; padding: 0;">
+          Sign out ➔
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="content">
+    {% if messages %}
+    <div style="margin-bottom: 1.5rem;">
+      {% for message in messages %}
+      <div style="background: {% if message.tags == 'error' %}#fee2e2; color: #b91c1c; border-left: 4px solid #b91c1c;{% else %}#dcfce7; color: #15803d; border-left: 4px solid #16a34a;{% endif %} padding: 1rem; border-radius: 0.5rem; margin-bottom: 0.5rem;">
+        {{ message }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

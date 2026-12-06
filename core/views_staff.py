@@ -20,16 +20,25 @@ from .services import InvalidStatusTransition, update_order_status
 # ── Auth decorator ────────────────────────────────────────────────────────────
 
 def staff_required(view_func):
-    """Allow only logged-in staff (is_staff=True). Anonymous → login redirect; non-staff → 403."""
+    """Allow Catering group, superuser, or legacy is_staff (not University Admin-only).
+    Anonymous → login redirect; wrong role → 403.
+    """
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path())
-        if not request.user.is_staff:
+        user = request.user
+        if user.is_superuser or user.groups.filter(name="Catering").exists():
+            return view_func(request, *args, **kwargs)
+        if user.groups.filter(name="University Admin").exists():
             return HttpResponseForbidden(
-                "<h1>403 Forbidden</h1><p>Staff access only.</p>"
+                "<h1>403 Forbidden</h1><p>Catering staff access only.</p>"
             )
-        return view_func(request, *args, **kwargs)
+        if user.is_staff:
+            return view_func(request, *args, **kwargs)
+        return HttpResponseForbidden(
+            "<h1>403 Forbidden</h1><p>Staff access only.</p>"
+        )
     return _wrapped
 
 
