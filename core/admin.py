@@ -11,7 +11,12 @@ from .models import (
     RentRule,
 )
 
-admin.site.register(Account)
+@admin.register(Account)
+class AccountAdmin(admin.ModelAdmin):
+    exclude = ("pin_hash",)
+    list_display = ("user", "masked_card", "active", "failed_pin_attempts", "locked_until")
+
+
 admin.site.register(MenuItem)
 
 

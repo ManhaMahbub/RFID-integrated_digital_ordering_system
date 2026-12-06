@@ -861,4 +861,25 @@ class Phase0HistoryDateBoundaryTests(TestCase):
         self.assertIn(o_early.pk, ids_dec7)
 
 
+class Phase0MinorFixTests(TestCase):
+    def test_account_admin_hides_pin_hash(self):
+        from django.contrib import admin
+        from .admin import AccountAdmin
+
+        ma = AccountAdmin(Account, admin.site)
+        self.assertIn("pin_hash", ma.exclude)
+
+    def test_balance_countdown_submits_logout_form(self):
+        user = get_user_model().objects.create_user("p0_bal_user")
+        account = Account.objects.create(user=user, card_uid="CARD-BAL0")
+        account.set_pin("1234")
+        account.save()
+        client = Client()
+        client.post(reverse("me:index"), {"card_uid": "CARD-BAL0", "pin": "1234"})
+        resp = client.get(reverse("me:balance"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="meLogoutForm"')
+        self.assertContains(resp, "logoutForm.submit()")
+
+
 

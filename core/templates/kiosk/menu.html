@@ -13,9 +13,9 @@
 
 {% if categories %}
 <div class="category-tabs">
-  <button class="category-tab active" onclick="filterCategory('ALL')">All Items</button>
+  <button class="category-tab active" onclick="filterCategory('ALL', event)">All Items</button>
   {% for cat in categories %}
-  <button class="category-tab" onclick="filterCategory('{{ cat }}')">{{ cat }}</button>
+  <button class="category-tab" onclick="filterCategory('{{ cat }}', event)">{{ cat }}</button>
   {% endfor %}
 </div>
 {% endif %}
@@ -59,9 +59,11 @@
 
 {% block extra_js %}
 <script>
-function filterCategory(cat) {
+function filterCategory(cat, evt) {
   document.querySelectorAll('.category-tab').forEach(t => t.classList.remove('active'));
-  event.target.classList.add('active');
+  if (evt && evt.currentTarget) {
+    evt.currentTarget.classList.add('active');
+  }
   document.querySelectorAll('.menu-card').forEach(card => {
     if (cat === 'ALL' || card.getAttribute('data-category') === cat) {
       card.style.display = 'flex';

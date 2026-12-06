@@ -3,7 +3,7 @@
 {% block title %}Balance & History - Campus Canteen{% endblock %}
 
 {% block header_actions %}
-<form method="POST" action="{% url 'me:logout' %}" style="display: inline;">
+<form id="meLogoutForm" method="POST" action="{% url 'me:logout' %}" style="display: inline;">
   {% csrf_token %}
   <button type="submit" style="background: none; border: 1px solid rgba(255,255,255,0.4); color: #fff; padding: 0.4rem 0.8rem; border-radius: 9999px; cursor: pointer; font-size: 0.85rem;">
     Sign Out
@@ -62,7 +62,12 @@ const interval = setInterval(() => {
   if (timerEl) timerEl.textContent = remaining;
   if (remaining <= 0) {
     clearInterval(interval);
-    window.location.href = "{% url 'me:index' %}";
+    const logoutForm = document.getElementById('meLogoutForm');
+    if (logoutForm) {
+      logoutForm.submit();
+    } else {
+      window.location.href = "{% url 'me:index' %}";
+    }
   }
 }, 1000);
 </script>
