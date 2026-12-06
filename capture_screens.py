@@ -142,6 +142,53 @@ def main():
             print("Captured 11-me.png")
 
             context_me.close()
+
+            # Context 4: University Console (/university/)
+            context_uni = browser.new_context(viewport={"width": 1280, "height": 800})
+            uni_page = context_uni.new_page()
+
+            uni_page.goto("http://127.0.0.1:8000/accounts/login/")
+            uni_page.fill("input[name=username]", "uni")
+            uni_page.fill("input[name=password]", "uni1234")
+            uni_page.click("button[type=submit]")
+            uni_page.wait_for_load_state("networkidle")
+
+            # 12-uni-dashboard
+            uni_page.goto("http://127.0.0.1:8000/university/")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.screenshot(path=str(SCREENS_DIR / "12-uni-dashboard.png"))
+            print("Captured 12-uni-dashboard.png")
+
+            # 13-uni-accounts
+            uni_page.goto("http://127.0.0.1:8000/university/accounts/")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.screenshot(path=str(SCREENS_DIR / "13-uni-accounts.png"))
+            print("Captured 13-uni-accounts.png")
+
+            # 14-uni-account-detail (click first account from list)
+            uni_page.click("table.data-table tbody tr td a")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.screenshot(path=str(SCREENS_DIR / "14-uni-account-detail.png"))
+            print("Captured 14-uni-account-detail.png")
+
+            # 15-uni-topup-confirm
+            uni_page.click("a:has-text('Top up')")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.fill("input[name=amount]", "500")
+            uni_page.fill("input[name=reference]", "CASH-DEMO-01")
+            uni_page.fill("input[name=note]", "Demo top-up confirmation")
+            uni_page.click("main button[type=submit]")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.screenshot(path=str(SCREENS_DIR / "15-uni-topup-confirm.png"))
+            print("Captured 15-uni-topup-confirm.png")
+
+            # 16-uni-catering-staff
+            uni_page.goto("http://127.0.0.1:8000/university/catering-staff/")
+            uni_page.wait_for_load_state("networkidle")
+            uni_page.screenshot(path=str(SCREENS_DIR / "16-uni-catering-staff.png"))
+            print("Captured 16-uni-catering-staff.png")
+
+            context_uni.close()
             browser.close()
 
         print("All 11 screenshots successfully captured!")
