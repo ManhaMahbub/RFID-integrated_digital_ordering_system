@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -12,7 +13,7 @@ def main():
     # 1. Start Django server
     env = os.environ.copy()
     server_proc = subprocess.Popen(
-        [str(BASE_DIR / ".venv" / "Scripts" / "python.exe"), "manage.py", "runserver", "127.0.0.1:8000"],
+        [sys.executable, "manage.py", "runserver", "127.0.0.1:8000"],
         cwd=str(BASE_DIR),
         env=env,
         stdout=subprocess.DEVNULL,
@@ -51,9 +52,12 @@ def main():
             page.screenshot(path=str(SCREENS_DIR / "02-menu.png"))
             print("Captured 02-menu.png")
 
-            # Add first item to cart
+            # Add first item to cart and capture menu with order panel
             page.click("button.btn-add-cart")
+            page.wait_for_selector(".order-line")
             page.wait_for_load_state("networkidle")
+            page.screenshot(path=str(SCREENS_DIR / "02b-menu-order-panel.png"))
+            print("Captured 02b-menu-order-panel.png")
 
             # 03-cart
             page.goto("http://127.0.0.1:8000/cart/")
