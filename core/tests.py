@@ -814,4 +814,51 @@ class Phase0HistoryPaginationTests(TestCase):
         self.assertNotIn("page=3&page=2", html)
 
 
+class Phase0HistoryDateBoundaryTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.staff = get_user_model().objects.create_user("p0_staff_date", is_staff=True)
+        user = get_user_model().objects.create_user("p0_cust_date")
+        self.account = Account.objects.create(user=user, card_uid="CARD-DATE")
+        self.item = MenuItem.objects.create(name="Toast", price=Decimal("20.00"))
+
+    def test_dhaka_2359_and_0001_boundaries(self):
+        from datetime import datetime
+        from .services import DHAKA_TZ
+
+        o_late = create_order(self.account, [(self.item.pk, 1)])
+        o_late.status = Order.RECEIVED
+        o_late.save(update_fields=["status"])
+        Order.objects.filter(pk=o_late.pk).update(
+            created_at=datetime(2026, 12, 6, 23, 59, tzinfo=DHAKA_TZ)
+        )
+
+        o_early = create_order(self.account, [(self.item.pk, 1)])
+        o_early.status = Order.RECEIVED
+        o_early.save(update_fields=["status"])
+        Order.objects.filter(pk=o_early.pk).update(
+            created_at=datetime(2026, 12, 7, 0, 1, tzinfo=DHAKA_TZ)
+        )
+
+        self.client.force_login(self.staff)
+
+        resp_dec6 = self.client.get(reverse("staff:history"), {
+            "date_from": "2026-12-06",
+            "date_to": "2026-12-06",
+        })
+        self.assertEqual(resp_dec6.status_code, 200)
+        ids_dec6 = [o.pk for o in resp_dec6.context["page_obj"]]
+        self.assertIn(o_late.pk, ids_dec6)
+        self.assertNotIn(o_early.pk, ids_dec6)
+
+        resp_dec7 = self.client.get(reverse("staff:history"), {
+            "date_from": "2026-12-07",
+            "date_to": "2026-12-07",
+        })
+        self.assertEqual(resp_dec7.status_code, 200)
+        ids_dec7 = [o.pk for o in resp_dec7.context["page_obj"]]
+        self.assertNotIn(o_late.pk, ids_dec7)
+        self.assertIn(o_early.pk, ids_dec7)
+
+
 

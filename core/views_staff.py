@@ -56,10 +56,15 @@ def _make_thumbnail(image_file, size=(200, 200)):
 
 
 def _apply_history_filters(qs, data):
+    from datetime import datetime, time, timedelta
+    from .services import DHAKA_TZ
+
     if data.get("date_from"):
-        qs = qs.filter(created_at__date__gte=data["date_from"])
+        start = datetime.combine(data["date_from"], time.min).replace(tzinfo=DHAKA_TZ)
+        qs = qs.filter(created_at__gte=start)
     if data.get("date_to"):
-        qs = qs.filter(created_at__date__lte=data["date_to"])
+        end = datetime.combine(data["date_to"], time.min).replace(tzinfo=DHAKA_TZ) + timedelta(days=1)
+        qs = qs.filter(created_at__lt=end)
     if data.get("status"):
         qs = qs.filter(status=data["status"])
     if data.get("order_number"):
