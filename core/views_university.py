@@ -317,3 +317,77 @@ def account_create(request):
     else:
         form = AccountCreateForm()
     return render(request, "university/account_create.html", {"form": form})
+
+
+class TopUpForm(forms.Form):
+    amount = forms.IntegerField(
+        min_value=1,
+        max_value=5000,
+        label="Amount (whole BDT, 1–5000)",
+        widget=forms.NumberInput(attrs={"class": "form-control", "min": "1", "max": "5000", "step": "1"}),
+    )
+    reference = forms.CharField(
+        max_length=100,
+        label="Payment Reference",
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. CASH-2026-001 or bKash TxnID"}),
+    )
+    note = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Note (optional)",
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional note"}),
+    )
+    idempotency_key = forms.CharField(max_length=64, widget=forms.HiddenInput())
+
+
+@university_admin_required
+def account_topup(request, account_id):
+    account = get_object_or_404(Account.objects.select_related("user"), pk=account_id)
+    if request.method == "POST":
+        form = TopUpForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            amount = Decimal(cd["amount"])
+            reference = cd["reference"].strip()
+            note = (cd.get("note") or "").strip()
+            idem_key = cd["idempotency_key"].strip()
+
+            if request.POST.get("confirm") == "1":
+                with transaction.atomic():
+                    already_exists = LedgerEntry.objects.filter(idempotency_key=idem_key).exists()
+                    top_up(
+                        account,
+                        amount,
+                        idempotency_key=idem_key,
+                        reference=reference,
+                        note=note,
+                        actor=request.user,
+                    )
+                    if not already_exists:
+                        ConsoleAuditLog.objects.create(
+                            action=ConsoleAuditLog.TOPUP,
+                            actor=request.user,
+                            target_account=account,
+                            summary=f"Topped up ৳{amount} (ref: {reference}) for {account.full_name or account.user.username} ({account.masked_card})",
+                        )
+                messages.success(request, f"Topped up ৳{amount} for {account.full_name or account.user.username}.")
+                return redirect("university:account_detail", account_id=account.pk)
+
+            current_balance = account.balance
+            new_balance = current_balance + amount
+            return render(request, "university/topup_confirm.html", {
+                "account": account,
+                "amount": amount,
+                "reference": reference,
+                "note": note,
+                "idempotency_key": idem_key,
+                "current_balance": current_balance,
+                "new_balance": new_balance,
+            })
+    else:
+        form = TopUpForm(initial={"idempotency_key": str(uuid.uuid4())})
+
+    return render(request, "university/topup.html", {
+        "account": account,
+        "form": form,
+    })

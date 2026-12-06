@@ -1,0 +1,58 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Confirm Top Up - {{ account.full_name|default:account.user.username }}{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Confirm Top-up</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Please verify the details before crediting this card.</p>
+  </div>
+</div>
+
+<div style="background: #fff; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; max-width: 520px;">
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 1.5rem;">
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">Account Holder</td>
+      <td style="padding: 0.65rem 0; font-weight: 700; text-align: right;">{{ account.full_name|default:account.user.username }}</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">Card</td>
+      <td style="padding: 0.65rem 0; text-align: right;"><code>{{ account.masked_card }}</code></td>
+    </tr>
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">Current Balance</td>
+      <td style="padding: 0.65rem 0; font-weight: 700; text-align: right;">৳{{ current_balance|floatformat:2 }}</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">Top-up Amount</td>
+      <td style="padding: 0.65rem 0; font-weight: 700; color: #16a34a; text-align: right;">+৳{{ amount|floatformat:2 }}</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">New Balance</td>
+      <td style="padding: 0.65rem 0; font-size: 1.2rem; font-weight: 800; color: #1e3a8a; text-align: right;">৳{{ new_balance|floatformat:2 }}</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #f1f5f9;">
+      <td style="padding: 0.65rem 0; color: #64748b;">Payment Reference</td>
+      <td style="padding: 0.65rem 0; font-weight: 600; text-align: right;">{{ reference }}</td>
+    </tr>
+    {% if note %}
+    <tr>
+      <td style="padding: 0.65rem 0; color: #64748b;">Note</td>
+      <td style="padding: 0.65rem 0; text-align: right;">{{ note }}</td>
+    </tr>
+    {% endif %}
+  </table>
+
+  <form method="POST" style="display: flex; gap: 0.75rem;">
+    {% csrf_token %}
+    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="amount" value="{{ amount|floatformat:0 }}">
+    <input type="hidden" name="reference" value="{{ reference }}">
+    <input type="hidden" name="note" value="{{ note }}">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+    <button type="submit" class="btn-action btn-primary" style="padding: 0.75rem 1.5rem;">Confirm Top-up</button>
+    <a href="{% url 'university:account_topup' account.pk %}" class="btn-action btn-secondary" style="padding: 0.75rem 1.2rem;">Cancel</a>
+  </form>
+</div>
+{% endblock %}

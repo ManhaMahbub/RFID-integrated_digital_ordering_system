@@ -1,0 +1,47 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Top Up - {{ account.full_name|default:account.user.username }}{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Top Up Account</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">
+      {{ account.full_name|default:account.user.username }} • Card: <code>{{ account.masked_card }}</code> • Current Balance: <strong>৳{{ account.balance|floatformat:2 }}</strong>
+    </p>
+  </div>
+  <a href="{% url 'university:account_detail' account.pk %}" class="btn-action btn-secondary" style="padding: 0.65rem 1.1rem;">← Back to Account</a>
+</div>
+
+<div style="background: #fff; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; max-width: 520px;">
+  <form method="POST" style="display: flex; flex-direction: column; gap: 1rem;">
+    {% csrf_token %}
+    {{ form.idempotency_key }}
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem;">{{ form.amount.label }}</label>
+      {{ form.amount }}
+      {% if form.amount.errors %}
+      <div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.amount.errors.0 }}</div>
+      {% endif %}
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem;">{{ form.reference.label }}</label>
+      {{ form.reference }}
+      {% if form.reference.errors %}
+      <div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.reference.errors.0 }}</div>
+      {% endif %}
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem;">{{ form.note.label }}</label>
+      {{ form.note }}
+      {% if form.note.errors %}
+      <div style="color: #dc2626; font-size: 0.85rem; margin-top: 0.25rem;">{{ form.note.errors.0 }}</div>
+      {% endif %}
+    </div>
+    <div style="display: flex; gap: 0.75rem; margin-top: 0.5rem;">
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.7rem 1.5rem;">Review Top-up ➔</button>
+      <a href="{% url 'university:account_detail' account.pk %}" class="btn-action btn-secondary" style="padding: 0.7rem 1.2rem;">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1225,4 +1225,77 @@ class Phase2Item4CreateAccountTests(TestCase):
         self.assertContains(dup, "already exists")
 
 
+class Phase2Item5TopUpTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.uni_user = get_user_model().objects.create_user("uni_topup", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+        u = get_user_model().objects.create_user("st_topup")
+        self.account = Account.objects.create(
+            user=u, card_uid="CARD-TOP1", account_type=Account.STUDENT,
+            full_name="Karim Uddin", university_id="STU-777", active=True,
+        )
+
+    def test_topup_confirmation_double_submit_and_cap(self):
+        self.client.force_login(self.uni_user)
+        url = reverse("university:account_topup", args=[self.account.pk])
+
+        # GET renders idempotency key
+        get_resp = self.client.get(url)
+        self.assertEqual(get_resp.status_code, 200)
+        idem_key = get_resp.context["form"].initial["idempotency_key"]
+
+        # Cap > 5000 rejected
+        cap_resp = self.client.post(url, {
+            "amount": "5001",
+            "reference": "REF-CAP",
+            "idempotency_key": idem_key,
+        })
+        self.assertEqual(cap_resp.status_code, 200)
+        self.assertEqual(self.account.entries.count(), 0)
+
+        # Min < 1 rejected
+        min_resp = self.client.post(url, {
+            "amount": "0",
+            "reference": "REF-MIN",
+            "idempotency_key": idem_key,
+        })
+        self.assertEqual(min_resp.status_code, 200)
+        self.assertEqual(self.account.entries.count(), 0)
+
+        # Step 1: Review confirmation
+        rev_resp = self.client.post(url, {
+            "amount": "1200",
+            "reference": "CASH-1200",
+            "note": "Counter",
+            "idempotency_key": idem_key,
+        })
+        self.assertEqual(rev_resp.status_code, 200)
+        self.assertContains(rev_resp, "Confirm Top-up")
+        self.assertContains(rev_resp, "1200.00")
+
+        # Step 2: Confirm twice (double submit) -> creates exactly 1 entry
+        payload = {
+            "confirm": "1",
+            "amount": "1200",
+            "reference": "CASH-1200",
+            "note": "Counter",
+            "idempotency_key": idem_key,
+        }
+        r1 = self.client.post(url, payload)
+        r2 = self.client.post(url, payload)
+        self.assertEqual(r1.status_code, 302)
+        self.assertEqual(r2.status_code, 302)
+        self.assertEqual(self.account.entries.count(), 1)
+        entry = self.account.entries.first()
+        self.assertEqual(entry.amount, Decimal("1200.00"))
+        self.assertEqual(entry.kind, LedgerEntry.TOPUP)
+        self.assertEqual(entry.reference, "CASH-1200")
+        self.assertEqual(entry.actor, self.uni_user)
+
+
 
