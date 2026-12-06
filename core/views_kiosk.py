@@ -224,6 +224,8 @@ def pin(request):
                     order = create_order(account, lines)
                     pay_order(order.pk, pin_raw, idempotency_key)
             except InvalidPin:
+                account.refresh_from_db()
+                account.record_failed_pin()
                 if account.is_locked():
                     messages.error(request, "Too many incorrect PIN attempts. This card is locked for 15 minutes.")
                 else:

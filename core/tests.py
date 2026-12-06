@@ -699,3 +699,52 @@ class LockoutTests(TestCase):
         self.assertIsNone(self.account.locked_until)
 
 
+class Phase0ViewLockoutTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        user = get_user_model().objects.create_user("p0_lock_user")
+        self.account = Account.objects.create(user=user, card_uid="CARD-P0LOCK")
+        self.account.set_pin("1234")
+        self.account.save()
+        top_up(self.account, "5000.00", "topup-p0-lock")
+        self.item = MenuItem.objects.create(name="Coffee", price=Decimal("50.00"))
+
+    def test_kiosk_view_5_wrong_pins_locks_and_creates_no_order_or_ledger(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        resp = self.client.post(reverse("kiosk:pay"), {"card_uid": "CARD-P0LOCK"})
+        self.assertRedirects(resp, reverse("kiosk:pin"))
+
+        for _ in range(5):
+            resp = self.client.post(reverse("kiosk:pin"), {"pin": "9999"})
+            self.assertEqual(resp.status_code, 200)
+
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_locked())
+        self.assertEqual(self.account.failed_pin_attempts, 5)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(LedgerEntry.objects.filter(kind=LedgerEntry.PURCHASE).count(), 0)
+
+        # 6th attempt with correct PIN is refused
+        resp = self.client.post(reverse("kiosk:pin"), {"pin": "1234"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "locked")
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(LedgerEntry.objects.filter(kind=LedgerEntry.PURCHASE).count(), 0)
+
+    def test_me_view_5_wrong_pins_locks_and_creates_no_order_or_ledger(self):
+        for _ in range(5):
+            self.client.post(reverse("me:index"), {"card_uid": "CARD-P0LOCK", "pin": "9999"})
+
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_locked())
+        self.assertEqual(self.account.failed_pin_attempts, 5)
+
+        resp = self.client.post(reverse("me:index"), {"card_uid": "CARD-P0LOCK", "pin": "1234"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "locked")
+        self.assertNotIn("me_account_id", self.client.session)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(LedgerEntry.objects.filter(kind=LedgerEntry.PURCHASE).count(), 0)
+
+
+
