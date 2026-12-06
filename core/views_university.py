@@ -583,3 +583,87 @@ def transactions_csv(request):
     response = StreamingHttpResponse(_rows(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="university_transactions.csv"'
     return response
+
+
+@university_admin_required
+def audit_log(request):
+    qs = (
+        ConsoleAuditLog.objects
+        .select_related("actor", "target_account", "target_user")
+        .order_by("-created_at")
+    )
+    paginator = Paginator(qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page", 1))
+    return render(request, "university/audit_log.html", {
+        "page_obj": page_obj,
+    })
+
+
+@university_admin_required
+def rent_statement(request):
+    import calendar
+    from .services import calculate_month_rent
+
+    now_dhaka = timezone.now().astimezone(DHAKA_TZ)
+    try:
+        year = int(request.GET.get("year", now_dhaka.year))
+        month = int(request.GET.get("month", now_dhaka.month))
+        if not (1 <= month <= 12):
+            month = now_dhaka.month
+    except (ValueError, TypeError):
+        year = now_dhaka.year
+        month = now_dhaka.month
+
+    statement = calculate_month_rent(year, month)
+    return render(request, "university/rent_statement.html", {
+        "statement": statement,
+        "selected_year": year,
+        "selected_month": month,
+        "years": range(now_dhaka.year - 2, now_dhaka.year + 2),
+        "months": [(m, calendar.month_name[m]) for m in range(1, 13)],
+    })
+
+
+@university_admin_required
+def rent_statement_csv(request):
+    from .services import calculate_month_rent
+
+    now_dhaka = timezone.now().astimezone(DHAKA_TZ)
+    try:
+        year = int(request.GET.get("year", now_dhaka.year))
+        month = int(request.GET.get("month", now_dhaka.month))
+        if not (1 <= month <= 12):
+            month = now_dhaka.month
+    except (ValueError, TypeError):
+        year = now_dhaka.year
+        month = now_dhaka.month
+
+    statement = calculate_month_rent(year, month)
+
+    def _rows():
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([f"Canteen Rent Statement - {statement['month_name']} {statement['year']}"])
+        writer.writerow(["Date", "Daily Sales (BDT)", "Floor (BDT)", "Percent (%)", "Rent (BDT)"])
+        yield buf.getvalue()
+        for d in statement["days"]:
+            buf.seek(0)
+            buf.truncate()
+            writer.writerow([
+                d["date"].strftime("%Y-%m-%d"),
+                str(d["sales"]),
+                str(d["floor"]),
+                f"{d['percent']}%",
+                str(d["rent"]),
+            ])
+            yield buf.getvalue()
+        buf.seek(0)
+        buf.truncate()
+        writer.writerow([])
+        writer.writerow(["TOTAL", str(statement["total_sales"]), "", "", str(statement["total_rent"])])
+        yield buf.getvalue()
+
+    filename = f"rent_statement_{year}_{month:02d}.csv"
+    response = StreamingHttpResponse(_rows(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response

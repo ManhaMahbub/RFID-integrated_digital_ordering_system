@@ -1,0 +1,54 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Audit Log - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Audit Log</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Append-only record of all University Console actions.</p>
+  </div>
+  <a href="{% url 'university:rent_statement' %}" class="btn-action btn-secondary" style="padding: 0.65rem 1.1rem;">
+    🏢 Rent Statement ➔
+  </a>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Time</th>
+      <th>Action</th>
+      <th>Actor</th>
+      <th>Summary</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for log in page_obj %}
+    <tr>
+      <td style="white-space: nowrap;">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+      <td><span class="status-badge" style="background: #eff6ff; color: #1e40af; font-size: 0.78rem; padding: 0.25rem 0.6rem;">{{ log.get_action_display }}</span></td>
+      <td style="font-weight: 600;">{{ log.actor.username }}</td>
+      <td>{{ log.summary }}</td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="4" style="text-align: center; color: #64748b; padding: 2rem;">No audit log entries yet.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page_obj.has_other_pages %}
+<div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem;">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}" class="btn-action btn-secondary">Previous</a>
+  {% endif %}
+  <span style="padding: 0.4rem 0.8rem; font-weight: 600;">
+    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+  </span>
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}" class="btn-action btn-secondary">Next</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

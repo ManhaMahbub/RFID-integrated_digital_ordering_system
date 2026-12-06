@@ -1377,4 +1377,58 @@ class Phase2Item7TransactionsTests(TestCase):
         self.assertNotIn("CARD-TX1", body)
 
 
+class Phase2Item8AuditLogAndImmutabilityTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.uni_user = get_user_model().objects.create_user("uni_audit", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+        u = get_user_model().objects.create_user("aud_u1")
+        self.account = Account.objects.create(user=u, card_uid="CARD-AUD1", full_name="Audit Student")
+        self.account.set_pin("1234")
+        self.account.save()
+
+    def test_audit_log_records_actions_and_is_append_only(self):
+        from .models import ConsoleAuditLog
+
+        self.client.force_login(self.uni_user)
+        self.client.post(reverse("university:account_toggle_active", args=[self.account.pk]))
+        self.client.post(reverse("university:account_unlock", args=[self.account.pk]))
+        self.client.post(
+            reverse("university:account_reset_pin", args=[self.account.pk]),
+            {"pin1": "5678", "pin2": "5678"},
+        )
+        self.client.post(
+            reverse("university:account_replace_card", args=[self.account.pk]),
+            {"new_card_uid": "CARD-AUD2"},
+        )
+
+        self.assertEqual(ConsoleAuditLog.objects.count(), 4)
+        log = ConsoleAuditLog.objects.first()
+        self.assertEqual(log.actor, self.uni_user)
+        with self.assertRaises(RuntimeError):
+            log.summary = "tampered"
+            log.save()
+        with self.assertRaises(RuntimeError):
+            log.delete()
+
+        # Ledger immutability unchanged
+        entry = top_up(self.account, "100.00", "aud-immut-1", actor=self.uni_user)
+        with self.assertRaises(RuntimeError):
+            entry.amount = Decimal("999.00")
+            entry.save()
+        with self.assertRaises(RuntimeError):
+            entry.delete()
+
+        # Audit log page and rent statement link both return 200
+        resp = self.client.get(reverse("university:audit_log"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, reverse("university:rent_statement"))
+        rent_resp = self.client.get(reverse("university:rent_statement"))
+        self.assertEqual(rent_resp.status_code, 200)
+
+
 

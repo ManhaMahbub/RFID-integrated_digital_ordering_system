@@ -1,0 +1,68 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Rent Statement - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Canteen Rent Statement</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">{{ statement.month_name }} {{ statement.year }} (Asia/Dhaka)</p>
+  </div>
+  <a href="{% url 'university:rent_statement_csv' %}?year={{ selected_year }}&month={{ selected_month }}" class="btn-action btn-primary" style="padding: 0.7rem 1.2rem;">
+    ⬇ Export CSV
+  </a>
+</div>
+
+<div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; margin-bottom: 1.5rem; border: 1px solid #e2e8f0;">
+  <form method="GET" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Year</label>
+      <select name="year" class="form-select">
+        {% for y in years %}
+        <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Month</label>
+      <select name="month" class="form-select">
+        {% for m_num, m_name in months %}
+        <option value="{{ m_num }}" {% if m_num == selected_month %}selected{% endif %}>{{ m_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-action btn-primary" style="padding: 0.6rem 1.2rem;">View</button>
+  </form>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th style="text-align: right;">Daily Sales (BDT)</th>
+      <th style="text-align: right;">Floor (BDT)</th>
+      <th style="text-align: right;">Percent</th>
+      <th style="text-align: right;">Rent (BDT)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in statement.days %}
+    <tr>
+      <td>{{ d.date|date:"Y-m-d" }}</td>
+      <td style="text-align: right;">৳{{ d.sales|floatformat:2 }}</td>
+      <td style="text-align: right;">৳{{ d.floor|floatformat:2 }}</td>
+      <td style="text-align: right;">{{ d.percent }}%</td>
+      <td style="text-align: right; font-weight: 700;">৳{{ d.rent|floatformat:2 }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr style="font-weight: 800; background: #f8fafc;">
+      <td>TOTAL</td>
+      <td style="text-align: right;">৳{{ statement.total_sales|floatformat:2 }}</td>
+      <td colspan="2"></td>
+      <td style="text-align: right; color: #1e3a8a;">৳{{ statement.total_rent|floatformat:2 }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endblock %}
