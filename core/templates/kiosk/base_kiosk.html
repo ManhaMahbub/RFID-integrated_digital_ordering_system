@@ -13,11 +13,7 @@
   <header class="kiosk-header">
     <a href="{% url 'kiosk:welcome' %}" class="kiosk-brand">🍽️ Campus Canteen</a>
     <div style="display: flex; gap: 1rem; align-items: center;">
-      {% block header_actions %}
-      <a href="{% url 'kiosk:cart' %}" class="kiosk-cart-pill">
-        🛒 Cart ({% block cart_badge %}0{% endblock %})
-      </a>
-      {% endblock %}
+      {% block header_actions %}{% endblock %}
     </div>
   </header>
 

@@ -882,4 +882,24 @@ class Phase0MinorFixTests(TestCase):
         self.assertContains(resp, "logoutForm.submit()")
 
 
+class Phase1ATopRightHeaderTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.item = MenuItem.objects.create(name="Water", price=Decimal("20.00"))
+
+    def test_welcome_has_no_check_balance_and_no_top_right_cart(self):
+        resp = self.client.get(reverse("kiosk:welcome"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Check My Balance")
+        self.assertNotContains(resp, reverse("me:index"))
+        self.assertNotContains(resp, "kiosk-cart-pill")
+
+    def test_kiosk_pages_have_no_top_right_cart_pill(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        for url_name in ["kiosk:menu", "kiosk:cart", "kiosk:pay"]:
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200)
+            self.assertNotContains(resp, "kiosk-cart-pill")
+
+
 
