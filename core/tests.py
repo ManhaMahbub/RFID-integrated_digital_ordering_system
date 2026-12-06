@@ -747,4 +747,32 @@ class Phase0ViewLockoutTests(TestCase):
         self.assertEqual(LedgerEntry.objects.filter(kind=LedgerEntry.PURCHASE).count(), 0)
 
 
+class Phase0CsrfMetaTests(TestCase):
+    def setUp(self):
+        self.client = Client(enforce_csrf_checks=True)
+        user = get_user_model().objects.create_user("p0_csrf_user")
+        self.account = Account.objects.create(user=user, card_uid="CARD-CSRF")
+        self.account.set_pin("1234")
+        self.account.save()
+        self.item = MenuItem.objects.create(name="Bun", price=Decimal("15.00"))
+        self.order = create_order(self.account, [(self.item.pk, 1)])
+
+    def test_welcome_and_receipt_carry_csrf_token(self):
+        import re
+
+        for url in [reverse("kiosk:welcome"), reverse("kiosk:receipt", args=[self.order.pk])]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode()
+            match = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', html)
+            self.assertIsNotNone(match, f"Missing csrf-token meta tag on {url}")
+            token = match.group(1)
+            self.assertTrue(len(token) > 10)
+            clear_resp = self.client.post(
+                reverse("kiosk:cart_clear"),
+                {"csrfmiddlewaretoken": token},
+            )
+            self.assertEqual(clear_resp.status_code, 302)
+
+
 

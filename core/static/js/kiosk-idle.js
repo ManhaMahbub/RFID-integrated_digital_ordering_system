@@ -17,12 +17,19 @@
       clearForm.method = 'POST';
       clearForm.action = '/cart/clear/';
       
-      const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
-      if (csrfToken) {
+      function getCookie(name) {
+        const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+        return match ? decodeURIComponent(match[1]) : null;
+      }
+
+      const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      const tokenValue = (csrfInput && csrfInput.value) || (csrfMeta && csrfMeta.getAttribute('content')) || getCookie('csrftoken');
+      if (tokenValue) {
         const input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'csrfmiddlewaretoken';
-        input.value = csrfToken.value;
+        input.value = tokenValue;
         clearForm.appendChild(input);
       }
       document.body.appendChild(clearForm);
