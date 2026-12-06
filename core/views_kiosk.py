@@ -206,9 +206,11 @@ def pay(request):
     else:
         form = CardForm()
 
+    cart_ctx = _build_cart_context(request.session)
     return render(request, "kiosk/pay.html", {
         "form": form,
-        "cart_count": _cart_count(cart),
+        "cart_count": cart_ctx["cart_count"],
+        "cart_total": cart_ctx["cart_total"],
     })
 
 

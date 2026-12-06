@@ -3,26 +3,103 @@
 {% block title %}Scan Card - Campus Canteen{% endblock %}
 
 {% block content %}
-<div class="kiosk-prompt-box">
-  <div style="font-size: 4rem; margin-bottom: 1rem;">💳</div>
-  <h2>Scan Student ID Card</h2>
-  <p style="color: #64748b; margin-top: 0.5rem;">Hold your RFID card near the scanner, or type your card ID below.</p>
-
-  <form method="POST" action="{% url 'kiosk:pay' %}">
-    {% csrf_token %}
-    {{ form.card_uid }}
-    {% if form.card_uid.errors %}
-    <p style="color: #dc2626; font-weight: 600; margin-bottom: 1rem;">
-      {{ form.card_uid.errors.0 }}
+<div class="pay-layout">
+  <div class="scan-zone{% if form.card_uid.errors %} is-error{% else %} is-waiting{% endif %}" id="scanZone" data-state="{% if form.card_uid.errors %}error{% else %}waiting{% endif %}">
+    <div class="scan-zone-icon" aria-hidden="true">💳</div>
+    <h2 class="scan-zone-title">Tap your ID card here</h2>
+    <p class="scan-zone-subtitle" id="scanStatusText">
+      {% if form.card_uid.errors %}
+        {{ form.card_uid.errors.0 }}
+      {% else %}
+        Waiting for card… Hold your RFID card near the reader or type your card number.
+      {% endif %}
     </p>
-    {% endif %}
-    <button type="submit" class="btn-kiosk-start" style="width: 100%; font-size: 1.2rem; padding: 1rem; border: none; cursor: pointer;">
-      Next: Enter PIN ➔
-    </button>
-  </form>
-  
-  <div style="margin-top: 1.5rem;">
-    <a href="{% url 'kiosk:cart' %}" style="color: #64748b; text-decoration: none;">← Back to Cart</a>
+
+    <div class="scan-state-pills" aria-live="polite">
+      <span class="scan-state-pill state-waiting">Waiting</span>
+      <span class="scan-state-pill state-reading">Reading</span>
+      <span class="scan-state-pill state-error">Error</span>
+      <span class="scan-state-pill state-success">Success</span>
+    </div>
+
+    <form method="POST" action="{% url 'kiosk:pay' %}" id="scanForm">
+      {% csrf_token %}
+      {{ form.card_uid }}
+      {% if form.card_uid.errors %}
+      <p class="scan-error-msg" role="alert">
+        {{ form.card_uid.errors.0 }}
+      </p>
+      {% endif %}
+      <button type="submit" class="btn-kiosk-start btn-scan-submit">
+        Next: Enter PIN ➔
+      </button>
+    </form>
   </div>
+
+  <aside class="pay-summary-card">
+    <h3>Order Summary</h3>
+    <div class="pay-summary-row">
+      <span>Items</span>
+      <strong>{{ cart_count }}</strong>
+    </div>
+    <div class="pay-summary-total-row">
+      <span>Order Total</span>
+      <strong class="pay-summary-total">৳{{ cart_total|floatformat:2 }}</strong>
+    </div>
+    <a href="{% url 'kiosk:cart' %}" class="btn-pay-back">← Back</a>
+  </aside>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const zone = document.getElementById('scanZone');
+  const statusText = document.getElementById('scanStatusText');
+  const form = document.getElementById('scanForm');
+  const input = zone ? zone.querySelector('input[name="card_uid"]') : null;
+  if (!zone || !input || !form) return;
+
+  function setState(state, message) {
+    zone.classList.remove('is-waiting', 'is-reading', 'is-error', 'is-success');
+    zone.classList.add('is-' + state);
+    zone.setAttribute('data-state', state);
+    if (message && statusText) {
+      statusText.textContent = message;
+    }
+  }
+
+  // Keep focus on card input for keyboard-wedge RFID readers
+  input.focus();
+  zone.addEventListener('click', function(e) {
+    if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') {
+      input.focus();
+    }
+  });
+  input.addEventListener('blur', function() {
+    setTimeout(function() {
+      const active = document.activeElement;
+      if (!active || (active.tagName !== 'BUTTON' && active.tagName !== 'A')) {
+        input.focus();
+      }
+    }, 50);
+  });
+
+  input.addEventListener('input', function() {
+    if (input.value.trim().length > 0) {
+      setState('reading', 'Reading card… Press Enter or tap Next when ready.');
+    } else {
+      setState('waiting', 'Waiting for card… Hold your RFID card near the reader or type your card number.');
+    }
+  });
+
+  form.addEventListener('submit', function() {
+    if (input.value.trim().length > 0) {
+      setState('success', 'Card read. Checking account…');
+    } else {
+      setState('error', 'Please tap or enter a card number.');
+    }
+  });
+})();
+</script>
 {% endblock %}

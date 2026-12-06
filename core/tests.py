@@ -962,4 +962,19 @@ class Phase1CSoldOutCardTests(TestCase):
         self.assertContains(resp, "disabled")
 
 
+class Phase1DPayScanZoneTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.item = MenuItem.objects.create(name="Biryani", price=Decimal("180.00"))
+
+    def test_pay_page_shows_scan_zone_total_and_back_button(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        resp = self.client.get(reverse("kiosk:pay"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Tap your ID card here")
+        self.assertContains(resp, "scan-zone")
+        self.assertContains(resp, "180.00")
+        self.assertContains(resp, "Back")
+
+
 
