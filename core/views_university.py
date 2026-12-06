@@ -3,14 +3,16 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from functools import wraps
 
+from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
-from .models import Account, LedgerEntry
+from .models import Account, ConsoleAuditLog, LedgerEntry
 from .services import DHAKA_TZ
 
 
@@ -114,3 +116,97 @@ def accounts_list(request):
         "selected_status": status,
         "type_choices": Account.ACCOUNT_TYPE_CHOICES,
     })
+
+
+@university_admin_required
+def account_detail(request, account_id):
+    account = get_object_or_404(Account.objects.select_related("user"), pk=account_id)
+    entries = account.entries.select_related("order", "actor").order_by("-created_at")
+    return render(request, "university/account_detail.html", {
+        "account": account,
+        "entries": entries,
+    })
+
+
+@university_admin_required
+@require_POST
+def account_toggle_active(request, account_id):
+    account = get_object_or_404(Account, pk=account_id)
+    account.active = not account.active
+    account.save(update_fields=["active"])
+    action = ConsoleAuditLog.ACTIVATE if account.active else ConsoleAuditLog.DEACTIVATE
+    verb = "Activated" if account.active else "Deactivated"
+    ConsoleAuditLog.objects.create(
+        action=action,
+        actor=request.user,
+        target_account=account,
+        summary=f"{verb} account {account.full_name or account.user.username} ({account.masked_card})",
+    )
+    messages.success(request, f"Account {verb.lower()}.")
+    return redirect("university:account_detail", account_id=account.pk)
+
+
+@university_admin_required
+@require_POST
+def account_unlock(request, account_id):
+    account = get_object_or_404(Account, pk=account_id)
+    account.reset_pin_lockout()
+    ConsoleAuditLog.objects.create(
+        action=ConsoleAuditLog.UNLOCK,
+        actor=request.user,
+        target_account=account,
+        summary=f"Unlocked PIN lockout for {account.full_name or account.user.username} ({account.masked_card})",
+    )
+    messages.success(request, "Account PIN lockout cleared.")
+    return redirect("university:account_detail", account_id=account.pk)
+
+
+@university_admin_required
+@require_POST
+def account_reset_pin(request, account_id):
+    account = get_object_or_404(Account, pk=account_id)
+    pin1 = request.POST.get("pin1", "").strip()
+    pin2 = request.POST.get("pin2", "").strip()
+    if not pin1 or pin1 != pin2:
+        messages.error(request, "PINs do not match.")
+        return redirect("university:account_detail", account_id=account.pk)
+    if not pin1.isdigit() or not (4 <= len(pin1) <= 10):
+        messages.error(request, "PIN must be 4 to 10 digits.")
+        return redirect("university:account_detail", account_id=account.pk)
+
+    account.set_pin(pin1)
+    account.reset_pin_lockout()
+    account.save(update_fields=["pin_hash"])
+    ConsoleAuditLog.objects.create(
+        action=ConsoleAuditLog.PIN_RESET,
+        actor=request.user,
+        target_account=account,
+        summary=f"Reset PIN for {account.full_name or account.user.username} ({account.masked_card})",
+    )
+    messages.success(request, "PIN updated.")
+    return redirect("university:account_detail", account_id=account.pk)
+
+
+@university_admin_required
+@require_POST
+def account_replace_card(request, account_id):
+    account = get_object_or_404(Account, pk=account_id)
+    new_card_uid = request.POST.get("new_card_uid", "").strip().upper()
+    if not new_card_uid:
+        messages.error(request, "New card number is required.")
+        return redirect("university:account_detail", account_id=account.pk)
+    if Account.objects.filter(card_uid=new_card_uid).exclude(pk=account.pk).exists():
+        messages.error(request, "That card number is already assigned to another account.")
+        return redirect("university:account_detail", account_id=account.pk)
+
+    old_masked = account.masked_card
+    account.card_uid = new_card_uid
+    account.save(update_fields=["card_uid"])
+    ConsoleAuditLog.objects.create(
+        action=ConsoleAuditLog.CARD_REPLACE,
+        actor=request.user,
+        target_account=account,
+        summary=f"Replaced card {old_masked} with {account.masked_card} for {account.full_name or account.user.username}",
+    )
+    messages.success(request, f"Card replaced. New card: {account.masked_card}.")
+    return redirect("university:account_detail", account_id=account.pk)

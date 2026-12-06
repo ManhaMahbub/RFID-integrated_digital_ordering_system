@@ -7,4 +7,9 @@ app_name = "university"
 urlpatterns = [
     path("", v.dashboard, name="dashboard"),
     path("accounts/", v.accounts_list, name="accounts"),
+    path("accounts/<int:account_id>/", v.account_detail, name="account_detail"),
+    path("accounts/<int:account_id>/toggle-active/", v.account_toggle_active, name="account_toggle_active"),
+    path("accounts/<int:account_id>/unlock/", v.account_unlock, name="account_unlock"),
+    path("accounts/<int:account_id>/reset-pin/", v.account_reset_pin, name="account_reset_pin"),
+    path("accounts/<int:account_id>/replace-card/", v.account_replace_card, name="account_replace_card"),
 ]

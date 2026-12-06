@@ -1,0 +1,118 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}{{ account.full_name|default:account.user.username }} - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">{{ account.full_name|default:account.user.username }}</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">
+      {{ account.get_account_type_display }}
+      {% if account.university_id %} • ID: {{ account.university_id }}{% endif %}
+      • Card: <code>{{ account.masked_card }}</code>
+    </p>
+  </div>
+  <div style="display: flex; gap: 0.75rem;">
+    <a href="{% url 'university:accounts' %}" class="btn-action btn-secondary" style="padding: 0.65rem 1.1rem;">← Back to Accounts</a>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Current Balance (Ledger Sum)</div>
+    <div style="font-size: 2rem; font-weight: 800; color: #1e3a8a; margin: 0.25rem 0 0.75rem;">৳{{ account.balance|floatformat:2 }}</div>
+    <div style="font-size: 0.85rem; color: #64748b;">
+      Status:
+      {% if not account.active %}
+        <strong style="color: #b91c1c;">Inactive</strong>
+      {% elif account.is_locked %}
+        <strong style="color: #92400e;">Locked</strong>
+      {% else %}
+        <strong style="color: #166534;">Active</strong>
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 0.75rem;">
+    <div style="font-weight: 700;">Account Actions</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+      <form method="POST" action="{% url 'university:account_toggle_active' account.pk %}">
+        {% csrf_token %}
+        {% if account.active %}
+        <button type="submit" class="btn-action" style="background: #fee2e2; color: #b91c1c; padding: 0.5rem 0.9rem;">Deactivate</button>
+        {% else %}
+        <button type="submit" class="btn-action" style="background: #dcfce7; color: #166534; padding: 0.5rem 0.9rem;">Activate</button>
+        {% endif %}
+      </form>
+      <form method="POST" action="{% url 'university:account_unlock' account.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-action btn-secondary" style="padding: 0.5rem 0.9rem;">Unlock PIN</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <h3 style="margin-bottom: 0.75rem; font-size: 1rem;">Set / Reset PIN</h3>
+    <form method="POST" action="{% url 'university:account_reset_pin' account.pk %}" style="display: flex; flex-direction: column; gap: 0.6rem;">
+      {% csrf_token %}
+      <input type="password" name="pin1" class="form-control" placeholder="New PIN (4–10 digits)" required autocomplete="new-password">
+      <input type="password" name="pin2" class="form-control" placeholder="Confirm New PIN" required autocomplete="new-password">
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.55rem 1rem;">Save New PIN</button>
+    </form>
+  </div>
+
+  <div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+    <h3 style="margin-bottom: 0.75rem; font-size: 1rem;">Replace Card</h3>
+    <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 0.75rem;">
+      Assign a new RFID card number. The old card will stop working and all history is preserved.
+    </p>
+    <form method="POST" action="{% url 'university:account_replace_card' account.pk %}" style="display: flex; flex-direction: column; gap: 0.6rem;">
+      {% csrf_token %}
+      <input type="text" name="new_card_uid" class="form-control" placeholder="New Card Number" required autocomplete="off">
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.55rem 1rem;">Replace Card</button>
+    </form>
+  </div>
+</div>
+
+<div style="background: #fff; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0;">
+  <h2 style="font-size: 1.15rem; margin-bottom: 1rem;">Ledger History</h2>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Type</th>
+        <th style="text-align: right;">Amount</th>
+        <th>Reference</th>
+        <th>Actor</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td>{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ entry.get_kind_display }}</td>
+        <td style="text-align: right; font-weight: 700; color: {% if entry.amount > 0 %}#16a34a{% else %}#dc2626{% endif %};">
+          {% if entry.amount > 0 %}+৳{{ entry.amount|floatformat:2 }}{% else %}৳{{ entry.amount|floatformat:2 }}{% endif %}
+        </td>
+        <td>
+          {% if entry.reference %}
+            {{ entry.reference }}
+          {% elif entry.order %}
+            Order {{ entry.order.number }}
+          {% else %}
+            —
+          {% endif %}
+        </td>
+        <td>{{ entry.actor.username|default:"kiosk" }}</td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" style="text-align: center; color: #64748b; padding: 2rem;">No ledger entries yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

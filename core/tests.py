@@ -1090,4 +1090,98 @@ class Phase2Item2AccountsListTests(TestCase):
         self.assertContains(resp, "****1002")
 
 
+class Phase2Item3AccountDetailActionsTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        User = get_user_model()
+        self.uni_user = User.objects.create_user("uni_detail", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+        u = User.objects.create_user("st_detail")
+        self.account = Account.objects.create(
+            user=u, card_uid="CARD-DET1", account_type=Account.STUDENT,
+            full_name="Rafiq Islam", university_id="STU-555", active=True,
+        )
+        self.account.set_pin("1111")
+        self.account.save()
+        top_up(self.account, "500.00", "det-topup-1", reference="REC-001", actor=self.uni_user)
+        self.item = MenuItem.objects.create(name="Singara", price=Decimal("30.00"))
+
+    def test_deactivated_card_cannot_pay(self):
+        from .services import AccountInactive
+
+        self.client.force_login(self.uni_user)
+        resp = self.client.post(reverse("university:account_toggle_active", args=[self.account.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.account.refresh_from_db()
+        self.assertFalse(self.account.active)
+
+        order = create_order(self.account, [(self.item.pk, 1)])
+        with self.assertRaises(AccountInactive):
+            pay_order(order.pk, "1111", "deact-pay-1")
+
+        # Kiosk /pay/ also rejects deactivated card
+        kiosk_client = Client()
+        kiosk_client.post(reverse("kiosk:cart_add", args=[self.item.pk]))
+        pay_resp = kiosk_client.post(reverse("kiosk:pay"), {"card_uid": "CARD-DET1"})
+        self.assertEqual(pay_resp.status_code, 200)
+        self.assertContains(pay_resp, "inactive")
+
+    def test_unlock_works(self):
+        for _ in range(5):
+            self.account.record_failed_pin()
+        self.assertTrue(self.account.is_locked())
+
+        self.client.force_login(self.uni_user)
+        resp = self.client.post(reverse("university:account_unlock", args=[self.account.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.account.refresh_from_db()
+        self.assertFalse(self.account.is_locked())
+        self.assertEqual(self.account.failed_pin_attempts, 0)
+
+    def test_pin_reset_stores_hashed_and_never_shown(self):
+        self.client.force_login(self.uni_user)
+        # Mismatch fails
+        self.client.post(
+            reverse("university:account_reset_pin", args=[self.account.pk]),
+            {"pin1": "4321", "pin2": "9999"},
+        )
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.check_pin("1111"))
+
+        # Matching succeeds and stores hashed
+        self.client.post(
+            reverse("university:account_reset_pin", args=[self.account.pk]),
+            {"pin1": "4321", "pin2": "4321"},
+        )
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.check_pin("4321"))
+        self.assertNotEqual(self.account.pin_hash, "4321")
+
+        detail_resp = self.client.get(reverse("university:account_detail", args=[self.account.pk]))
+        self.assertNotContains(detail_resp, "4321")
+        self.assertNotContains(detail_resp, self.account.pin_hash)
+
+    def test_card_replacement_moves_card_number_and_keeps_history(self):
+        self.client.force_login(self.uni_user)
+        resp = self.client.post(
+            reverse("university:account_replace_card", args=[self.account.pk]),
+            {"new_card_uid": "CARD-NEW9"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.card_uid, "CARD-NEW9")
+        self.assertEqual(self.account.balance, Decimal("500.00"))
+        self.assertEqual(self.account.entries.count(), 1)
+        self.assertFalse(Account.objects.filter(card_uid="CARD-DET1").exists())
+
+        # New card can pay
+        order = create_order(self.account, [(self.item.pk, 1)])
+        paid = pay_order(order.pk, "1111", "replace-pay-1")
+        self.assertEqual(paid.status, Order.RECEIVED)
+
+
 

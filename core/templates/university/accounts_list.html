@@ -55,7 +55,11 @@
   <tbody>
     {% for acct in accounts %}
     <tr>
-      <td style="font-weight: 700;">{{ acct.full_name|default:acct.user.username }}</td>
+      <td style="font-weight: 700;">
+        <a href="{% url 'university:account_detail' acct.pk %}" style="color: #1e3a8a; text-decoration: none;">
+          {{ acct.full_name|default:acct.user.username }}
+        </a>
+      </td>
       <td>{{ acct.get_account_type_display }}</td>
       <td>{{ acct.university_id|default:"—" }}</td>
       <td><code>{{ acct.masked_card }}</code></td>
