@@ -775,4 +775,20 @@ class Phase0CsrfMetaTests(TestCase):
             self.assertEqual(clear_resp.status_code, 302)
 
 
+class Phase0MenuCartTotalTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.item1 = MenuItem.objects.create(name="Samosa", price=Decimal("25.00"))
+        self.item2 = MenuItem.objects.create(name="Tea", price=Decimal("15.00"))
+
+    def test_menu_passes_cart_total(self):
+        self.client.post(reverse("kiosk:cart_add", args=[self.item1.pk]))
+        self.client.post(reverse("kiosk:cart_add", args=[self.item1.pk]))
+        self.client.post(reverse("kiosk:cart_add", args=[self.item2.pk]))
+        resp = self.client.get(reverse("kiosk:menu"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["cart_total"], Decimal("65.00"))
+        self.assertContains(resp, "65.00")
+
+
 

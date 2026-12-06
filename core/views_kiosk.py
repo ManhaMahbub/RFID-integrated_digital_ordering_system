@@ -59,6 +59,7 @@ def menu(request):
         "items": items,
         "categories": categories,
         "cart_count": _cart_count(cart),
+        "cart_total": _cart_total(cart),
         "cart_ids": cart_ids,
         "cart_qty": {int(k): v["qty"] for k, v in cart.items()},
     })
