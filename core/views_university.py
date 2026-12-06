@@ -7,6 +7,7 @@ from functools import wraps
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -391,3 +392,98 @@ def account_topup(request, account_id):
         "account": account,
         "form": form,
     })
+
+
+class CateringStaffCreateForm(forms.Form):
+    username = forms.CharField(max_length=150, widget=forms.TextInput(attrs={"class": "form-control"}))
+    name = forms.CharField(max_length=150, label="Full Name", widget=forms.TextInput(attrs={"class": "form-control"}))
+    temporary_password = forms.CharField(
+        min_length=4,
+        max_length=128,
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+
+    def clean_username(self):
+        uname = self.cleaned_data["username"].strip()
+        if get_user_model().objects.filter(username=uname).exists():
+            raise forms.ValidationError("That username is already taken.")
+        return uname
+
+
+@university_admin_required
+def catering_staff_list(request):
+    catering_group, _ = Group.objects.get_or_create(name="Catering")
+    staff_users = catering_group.user_set.all().order_by("username")
+    return render(request, "university/catering_staff.html", {
+        "staff_users": staff_users,
+    })
+
+
+@university_admin_required
+def catering_staff_create(request):
+    if request.method == "POST":
+        form = CateringStaffCreateForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            User = get_user_model()
+            catering_group, _ = Group.objects.get_or_create(name="Catering")
+            with transaction.atomic():
+                staff_user = User.objects.create_user(
+                    username=cd["username"],
+                    password=cd["temporary_password"],
+                    first_name=cd["name"].strip(),
+                    is_staff=True,
+                    is_active=True,
+                )
+                staff_user.groups.add(catering_group)
+                ConsoleAuditLog.objects.create(
+                    action=ConsoleAuditLog.STAFF_CREATE,
+                    actor=request.user,
+                    target_user=staff_user,
+                    summary=f"Created catering staff '{staff_user.username}' ({staff_user.first_name})",
+                )
+            messages.success(request, f"Catering staff '{staff_user.username}' created.")
+            return redirect("university:catering_staff")
+    else:
+        form = CateringStaffCreateForm()
+    return render(request, "university/catering_staff_create.html", {"form": form})
+
+
+@university_admin_required
+@require_POST
+def catering_staff_toggle(request, user_id):
+    catering_group, _ = Group.objects.get_or_create(name="Catering")
+    staff_user = get_object_or_404(catering_group.user_set.all(), pk=user_id)
+    staff_user.is_active = not staff_user.is_active
+    staff_user.save(update_fields=["is_active"])
+    action = ConsoleAuditLog.STAFF_ACTIVATE if staff_user.is_active else ConsoleAuditLog.STAFF_DEACTIVATE
+    verb = "Activated" if staff_user.is_active else "Deactivated"
+    ConsoleAuditLog.objects.create(
+        action=action,
+        actor=request.user,
+        target_user=staff_user,
+        summary=f"{verb} catering staff '{staff_user.username}'",
+    )
+    messages.success(request, f"Catering staff '{staff_user.username}' {verb.lower()}.")
+    return redirect("university:catering_staff")
+
+
+@university_admin_required
+@require_POST
+def catering_staff_reset_password(request, user_id):
+    catering_group, _ = Group.objects.get_or_create(name="Catering")
+    staff_user = get_object_or_404(catering_group.user_set.all(), pk=user_id)
+    new_pw = request.POST.get("new_password", "").strip()
+    if len(new_pw) < 4:
+        messages.error(request, "Temporary password must be at least 4 characters.")
+        return redirect("university:catering_staff")
+    staff_user.set_password(new_pw)
+    staff_user.save(update_fields=["password"])
+    ConsoleAuditLog.objects.create(
+        action=ConsoleAuditLog.STAFF_PASSWORD_RESET,
+        actor=request.user,
+        target_user=staff_user,
+        summary=f"Reset password for catering staff '{staff_user.username}'",
+    )
+    messages.success(request, f"Password reset for '{staff_user.username}'.")
+    return redirect("university:catering_staff")

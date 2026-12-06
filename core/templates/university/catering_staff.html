@@ -1,0 +1,63 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Catering Staff - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Catering Staff</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">Manage kitchen/catering staff logins.</p>
+  </div>
+  <a href="{% url 'university:catering_staff_create' %}" class="btn-action btn-primary" style="padding: 0.65rem 1.2rem;">
+    + Add Catering Staff
+  </a>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Username</th>
+      <th>Name</th>
+      <th>Status</th>
+      <th>Reset Password</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in staff_users %}
+    <tr>
+      <td style="font-weight: 700;">{{ u.username }}</td>
+      <td>{{ u.first_name|default:"—" }}</td>
+      <td>
+        {% if u.is_active %}
+          <span class="status-badge" style="background: #dcfce7; color: #166534; font-size: 0.8rem; padding: 0.25rem 0.6rem;">Active</span>
+        {% else %}
+          <span class="status-badge" style="background: #fee2e2; color: #b91c1c; font-size: 0.8rem; padding: 0.25rem 0.6rem;">Inactive</span>
+        {% endif %}
+      </td>
+      <td>
+        <form method="POST" action="{% url 'university:catering_staff_reset_password' u.pk %}" style="display: flex; gap: 0.4rem; align-items: center;">
+          {% csrf_token %}
+          <input type="password" name="new_password" class="form-control" placeholder="New password" style="max-width: 160px;" required autocomplete="new-password">
+          <button type="submit" class="btn-action btn-secondary" style="padding: 0.45rem 0.8rem;">Set</button>
+        </form>
+      </td>
+      <td>
+        <form method="POST" action="{% url 'university:catering_staff_toggle' u.pk %}">
+          {% csrf_token %}
+          {% if u.is_active %}
+          <button type="submit" class="btn-action" style="background: #fee2e2; color: #b91c1c; padding: 0.45rem 0.85rem;">Deactivate</button>
+          {% else %}
+          <button type="submit" class="btn-action" style="background: #dcfce7; color: #166534; padding: 0.45rem 0.85rem;">Activate</button>
+          {% endif %}
+        </form>
+      </td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="5" style="text-align: center; color: #64748b; padding: 2rem;">No catering staff accounts yet.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

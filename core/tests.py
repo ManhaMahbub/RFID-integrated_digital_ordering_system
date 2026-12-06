@@ -1298,4 +1298,49 @@ class Phase2Item5TopUpTests(TestCase):
         self.assertEqual(entry.actor, self.uni_user)
 
 
+class Phase2Item6CateringStaffTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.uni_user = get_user_model().objects.create_user("uni_staff_mgr", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+    def test_create_deactivate_and_cannot_login(self):
+        self.client.force_login(self.uni_user)
+        resp = self.client.post(reverse("university:catering_staff_create"), {
+            "username": "chef_farid",
+            "name": "Farid Ahmed",
+            "temporary_password": "temp1234",
+        })
+        self.assertEqual(resp.status_code, 302)
+        staff = get_user_model().objects.get(username="chef_farid")
+        self.assertTrue(staff.groups.filter(name="Catering").exists())
+        self.assertTrue(staff.is_active)
+
+        # Active staff can log in
+        c2 = Client()
+        self.assertTrue(c2.login(username="chef_farid", password="temp1234"))
+
+        # Deactivate staff
+        self.client.post(reverse("university:catering_staff_toggle", args=[staff.pk]))
+        staff.refresh_from_db()
+        self.assertFalse(staff.is_active)
+
+        # Deactivated staff cannot log in
+        c3 = Client()
+        self.assertFalse(c3.login(username="chef_farid", password="temp1234"))
+        login_resp = c3.post(reverse("login"), {"username": "chef_farid", "password": "temp1234"})
+        self.assertEqual(login_resp.status_code, 200)
+
+        # Reset password
+        self.client.post(
+            reverse("university:catering_staff_reset_password", args=[staff.pk]),
+            {"new_password": "newpass99"},
+        )
+        staff.refresh_from_db()
+        self.assertTrue(staff.check_password("newpass99"))
+
+
 

@@ -14,4 +14,8 @@ urlpatterns = [
     path("accounts/<int:account_id>/unlock/", v.account_unlock, name="account_unlock"),
     path("accounts/<int:account_id>/reset-pin/", v.account_reset_pin, name="account_reset_pin"),
     path("accounts/<int:account_id>/replace-card/", v.account_replace_card, name="account_replace_card"),
+    path("catering-staff/", v.catering_staff_list, name="catering_staff"),
+    path("catering-staff/create/", v.catering_staff_create, name="catering_staff_create"),
+    path("catering-staff/<int:user_id>/toggle-active/", v.catering_staff_toggle, name="catering_staff_toggle"),
+    path("catering-staff/<int:user_id>/reset-password/", v.catering_staff_reset_password, name="catering_staff_reset_password"),
 ]
