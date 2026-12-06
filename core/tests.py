@@ -1431,4 +1431,21 @@ class Phase2Item8AuditLogAndImmutabilityTests(TestCase):
         self.assertEqual(rent_resp.status_code, 200)
 
 
+class Phase2SeedDemoTests(TestCase):
+    def test_seed_demo_creates_roles_and_accounts(self):
+        from django.core.management import call_command
+
+        call_command("seed_demo")
+        User = get_user_model()
+        uni = User.objects.get(username="uni")
+        self.assertTrue(uni.groups.filter(name="University Admin").exists())
+        kitchen = User.objects.get(username="kitchen")
+        self.assertTrue(kitchen.groups.filter(name="Catering").exists())
+
+        self.assertEqual(Account.objects.filter(account_type=Account.STUDENT).count(), 3)
+        self.assertEqual(Account.objects.filter(account_type=Account.TEACHER).count(), 2)
+        self.assertEqual(Account.objects.filter(account_type=Account.UNIVERSITY_STAFF).count(), 1)
+        self.assertTrue(Account.objects.filter(card_uid="CARD0006").exists())
+
+
 

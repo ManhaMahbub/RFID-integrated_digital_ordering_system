@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from PIL import Image, ImageDraw
@@ -25,9 +26,12 @@ MENU_DATA = [
 ]
 
 USERS = [
-    ("student1", "CARD0001", "1111"),
-    ("student2", "CARD0002", "2222"),
-    ("student3", "CARD0003", "3333"),
+    ("student1", "CARD0001", "1111", Account.STUDENT, "Amina Rahman", "STU-2026-001", "1000.00"),
+    ("student2", "CARD0002", "2222", Account.STUDENT, "Tanvir Hasan", "STU-2026-002", "1000.00"),
+    ("student3", "CARD0003", "3333", Account.STUDENT, "Nusrat Jahan", "STU-2026-003", "1000.00"),
+    ("teacher1", "CARD0004", "4444", Account.TEACHER, "Dr. Tariq Mahmud", "FAC-101", "1500.00"),
+    ("teacher2", "CARD0005", "5555", Account.TEACHER, "Prof. Farhana Kabir", "FAC-102", "1500.00"),
+    ("unistaff1", "CARD0006", "6666", Account.UNIVERSITY_STAFF, "Kamrul Islam", "STF-001", "800.00"),
 ]
 
 
@@ -65,25 +69,45 @@ class Command(BaseCommand):
             admin_user.is_staff = True
             admin_user.save()
 
-        # 2. Kitchen staff user
+        # 2. Groups & Staff / University Admin users
+        catering_group, _ = Group.objects.get_or_create(name="Catering")
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+
         kitchen_user, created = User.objects.get_or_create(username="kitchen")
         if created or not kitchen_user.is_staff:
             kitchen_user.set_password("kitchen1234")
             kitchen_user.is_staff = True
             kitchen_user.save()
+        kitchen_user.groups.add(catering_group)
 
-        # 3. Student accounts
+        uni_user, created = User.objects.get_or_create(username="uni")
+        if created:
+            uni_user.set_password("uni1234")
+            uni_user.is_staff = True
+            uni_user.save()
+        uni_user.groups.add(uni_group)
+
+        # 3. Card accounts (students, teachers, university staff)
         primary_acct = None
-        for username, uid, pin in USERS:
+        for username, uid, pin, acct_type, full_name, univ_id, initial_amt in USERS:
             user, _ = User.objects.get_or_create(username=username)
             acct, acct_created = Account.objects.get_or_create(
                 card_uid=uid,
-                defaults={"user": user, "active": True},
+                defaults={
+                    "user": user,
+                    "active": True,
+                    "account_type": acct_type,
+                    "full_name": full_name,
+                    "university_id": univ_id,
+                },
             )
             acct.user = user
+            acct.account_type = acct_type
+            acct.full_name = full_name
+            acct.university_id = univ_id
             acct.set_pin(pin)
             acct.save()
-            top_up(acct, "1000.00", f"seed-topup-{uid}")
+            top_up(acct, initial_amt, f"seed-topup-{uid}", reference="Initial Seed")
             if uid == "CARD0001":
                 primary_acct = acct
 
