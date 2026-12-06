@@ -1,6 +1,8 @@
 """University Console views — requires University Admin group or superuser."""
+import csv
+import io
 import uuid
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import wraps
 
@@ -9,10 +11,11 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -487,3 +490,96 @@ def catering_staff_reset_password(request, user_id):
     )
     messages.success(request, f"Password reset for '{staff_user.username}'.")
     return redirect("university:catering_staff")
+
+
+def _filter_transactions(request):
+    qs = (
+        LedgerEntry.objects
+        .select_related("account__user", "order", "actor")
+        .order_by("-created_at")
+    )
+    date_from_str = request.GET.get("date_from", "").strip()
+    date_to_str = request.GET.get("date_to", "").strip()
+    kind = request.GET.get("kind", "").strip()
+    account_id = request.GET.get("account", "").strip()
+
+    if date_from_str:
+        try:
+            d_from = date.fromisoformat(date_from_str)
+            start = datetime.combine(d_from, time.min).replace(tzinfo=DHAKA_TZ)
+            qs = qs.filter(created_at__gte=start)
+        except ValueError:
+            pass
+    if date_to_str:
+        try:
+            d_to = date.fromisoformat(date_to_str)
+            end = datetime.combine(d_to, time.min).replace(tzinfo=DHAKA_TZ) + timedelta(days=1)
+            qs = qs.filter(created_at__lt=end)
+        except ValueError:
+            pass
+    if kind in dict(LedgerEntry.KIND_CHOICES):
+        qs = qs.filter(kind=kind)
+    if account_id:
+        try:
+            qs = qs.filter(account_id=int(account_id))
+        except ValueError:
+            qs = qs.none()
+
+    return qs, {
+        "date_from": date_from_str,
+        "date_to": date_to_str,
+        "kind": kind,
+        "account": account_id,
+    }
+
+
+@university_admin_required
+def transactions_list(request):
+    qs, filters = _filter_transactions(request)
+    paginator = Paginator(qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page", 1))
+    params = request.GET.copy()
+    params.pop("page", None)
+    accounts = Account.objects.select_related("user").order_by("full_name", "pk")
+    return render(request, "university/transactions.html", {
+        "page_obj": page_obj,
+        "filters": filters,
+        "query_string": params.urlencode(),
+        "kind_choices": LedgerEntry.KIND_CHOICES,
+        "accounts": accounts,
+    })
+
+
+@university_admin_required
+def transactions_csv(request):
+    qs, _ = _filter_transactions(request)
+
+    def _rows():
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "Date (Asia/Dhaka)", "Account", "Card (masked)",
+            "Type", "Amount (BDT)", "Reference / Order", "Actor", "Idempotency Key",
+        ])
+        yield buf.getvalue()
+        for entry in qs.iterator(chunk_size=100):
+            buf.seek(0)
+            buf.truncate()
+            acct_name = entry.account.full_name or entry.account.user.username
+            ref = entry.reference or (f"Order {entry.order.number}" if entry.order else "")
+            actor = entry.actor.username if entry.actor else "kiosk"
+            writer.writerow([
+                entry.created_at.astimezone(DHAKA_TZ).strftime("%Y-%m-%d %H:%M"),
+                acct_name,
+                entry.account.masked_card,
+                entry.get_kind_display(),
+                str(entry.amount),
+                ref,
+                actor,
+                entry.idempotency_key,
+            ])
+            yield buf.getvalue()
+
+    response = StreamingHttpResponse(_rows(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="university_transactions.csv"'
+    return response

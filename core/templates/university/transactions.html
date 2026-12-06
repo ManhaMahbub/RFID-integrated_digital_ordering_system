@@ -1,0 +1,113 @@
+{% extends "university/base_university.html" %}
+
+{% block title %}Transactions - University Console{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+  <div>
+    <h1 class="page-title">Transactions</h1>
+    <p style="color: #64748b; font-size: 0.9rem;">All ledger entries across all card accounts.</p>
+  </div>
+  <a href="{% url 'university:transactions_csv' %}{% if query_string %}?{{ query_string }}{% endif %}" class="btn-action btn-primary" style="padding: 0.7rem 1.2rem;">
+    ⬇ Export CSV
+  </a>
+</div>
+
+<div style="background: #fff; padding: 1.25rem; border-radius: 0.75rem; margin-bottom: 1.5rem; border: 1px solid #e2e8f0;">
+  <form method="GET" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">From</label>
+      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control">
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">To</label>
+      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control">
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Type</label>
+      <select name="kind" class="form-select">
+        <option value="">All types</option>
+        {% for code, label in kind_choices %}
+        <option value="{{ code }}" {% if filters.kind == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">Account</label>
+      <select name="account" class="form-select">
+        <option value="">All accounts</option>
+        {% for acct in accounts %}
+        <option value="{{ acct.pk }}" {% if filters.account == acct.pk|stringformat:"s" %}selected{% endif %}>
+          {{ acct.full_name|default:acct.user.username }} ({{ acct.masked_card }})
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn-action btn-primary" style="padding: 0.6rem 1.2rem;">Filter</button>
+      <a href="{% url 'university:transactions' %}" class="btn-action btn-secondary" style="padding: 0.6rem 1.2rem;">Reset</a>
+    </div>
+  </form>
+</div>
+
+<p style="font-size: 0.9rem; color: #64748b; margin-bottom: 0.5rem;">Showing {{ page_obj.paginator.count }} total entries</p>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Account</th>
+      <th>Card</th>
+      <th>Type</th>
+      <th style="text-align: right;">Amount</th>
+      <th>Reference</th>
+      <th>Actor</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for entry in page_obj %}
+    <tr>
+      <td>{{ entry.created_at|date:"Y-m-d H:i" }}</td>
+      <td style="font-weight: 600;">
+        <a href="{% url 'university:account_detail' entry.account.pk %}" style="color: #1e3a8a; text-decoration: none;">
+          {{ entry.account.full_name|default:entry.account.user.username }}
+        </a>
+      </td>
+      <td><code>{{ entry.account.masked_card }}</code></td>
+      <td>{{ entry.get_kind_display }}</td>
+      <td style="text-align: right; font-weight: 700; color: {% if entry.amount > 0 %}#16a34a{% else %}#dc2626{% endif %};">
+        {% if entry.amount > 0 %}+৳{{ entry.amount|floatformat:2 }}{% else %}৳{{ entry.amount|floatformat:2 }}{% endif %}
+      </td>
+      <td>
+        {% if entry.reference %}
+          {{ entry.reference }}
+        {% elif entry.order %}
+          Order {{ entry.order.number }}
+        {% else %}
+          —
+        {% endif %}
+      </td>
+      <td>{{ entry.actor.username|default:"kiosk" }}</td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">No transactions matched your filters.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page_obj.has_other_pages %}
+<div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem;">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn-action btn-secondary">Previous</a>
+  {% endif %}
+  <span style="padding: 0.4rem 0.8rem; font-weight: 600;">
+    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+  </span>
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn-action btn-secondary">Next</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

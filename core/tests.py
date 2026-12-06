@@ -1343,4 +1343,38 @@ class Phase2Item6CateringStaffTests(TestCase):
         self.assertTrue(staff.check_password("newpass99"))
 
 
+class Phase2Item7TransactionsTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+
+        self.client = Client()
+        uni_group, _ = Group.objects.get_or_create(name="University Admin")
+        self.uni_user = get_user_model().objects.create_user("uni_txn", password="pw")
+        self.uni_user.groups.add(uni_group)
+
+        u1 = get_user_model().objects.create_user("tx_u1")
+        self.a1 = Account.objects.create(user=u1, card_uid="CARD-TX1", full_name="Alice Test")
+        self.a1.set_pin("1234")
+        self.a1.save()
+        top_up(self.a1, "300.00", "tx-topup-1", reference="REF-TX1", actor=self.uni_user)
+        item = MenuItem.objects.create(name="Roll", price=Decimal("50.00"))
+        order = create_order(self.a1, [(item.pk, 1)])
+        pay_order(order.pk, "1234", "tx-pay-1")
+
+    def test_transactions_filter_and_csv(self):
+        self.client.force_login(self.uni_user)
+        resp = self.client.get(reverse("university:transactions"), {"kind": LedgerEntry.TOPUP})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "REF-TX1")
+        self.assertNotContains(resp, "CARD-TX1")
+        self.assertContains(resp, "****-TX1")
+
+        csv_resp = self.client.get(reverse("university:transactions_csv"), {"account": self.a1.pk})
+        self.assertEqual(csv_resp.status_code, 200)
+        body = b"".join(csv_resp.streaming_content).decode()
+        self.assertIn("REF-TX1", body)
+        self.assertIn("****-TX1", body)
+        self.assertNotIn("CARD-TX1", body)
+
+
 

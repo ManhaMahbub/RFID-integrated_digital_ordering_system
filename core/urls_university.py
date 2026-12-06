@@ -18,4 +18,6 @@ urlpatterns = [
     path("catering-staff/create/", v.catering_staff_create, name="catering_staff_create"),
     path("catering-staff/<int:user_id>/toggle-active/", v.catering_staff_toggle, name="catering_staff_toggle"),
     path("catering-staff/<int:user_id>/reset-password/", v.catering_staff_reset_password, name="catering_staff_reset_password"),
+    path("transactions/", v.transactions_list, name="transactions"),
+    path("transactions/csv/", v.transactions_csv, name="transactions_csv"),
 ]
