@@ -20,16 +20,21 @@
 
     <div class="menu-grid">
       {% for item in items %}
-      <div class="menu-card" data-category="{{ item.category|default:'General' }}">
-        {% if item.thumbnail %}
-        <img src="{{ item.thumbnail.url }}" alt="{{ item.name }}" class="menu-card-img">
-        {% elif item.image %}
-        <img src="{{ item.image.url }}" alt="{{ item.name }}" class="menu-card-img">
-        {% else %}
-        <div class="menu-card-img" style="display: flex; align-items: center; justify-content: center; font-size: 3rem; background: #e2e8f0;">
-          🍲
+      <div class="menu-card{% if not item.available %} sold-out{% endif %}" data-category="{{ item.category|default:'General' }}">
+        <div class="menu-card-media">
+          {% if item.thumbnail %}
+          <img src="{{ item.thumbnail.url }}" alt="{{ item.name }}" class="menu-card-img">
+          {% elif item.image %}
+          <img src="{{ item.image.url }}" alt="{{ item.name }}" class="menu-card-img">
+          {% else %}
+          <div class="menu-card-img" style="display: flex; align-items: center; justify-content: center; font-size: 3rem; background: #e2e8f0;">
+            🍲
+          </div>
+          {% endif %}
+          {% if not item.available %}
+          <span class="sold-out-badge">Sold out</span>
+          {% endif %}
         </div>
-        {% endif %}
 
         <div class="menu-card-body">
           <div>
@@ -38,10 +43,14 @@
           </div>
           <div>
             <div class="menu-item-price">৳{{ item.price }}</div>
+            {% if item.available %}
             <form method="POST" action="{% url 'kiosk:cart_add' item.pk %}" class="js-add-form">
               {% csrf_token %}
               <button type="submit" class="btn-add-cart">Add</button>
             </form>
+            {% else %}
+            <button type="button" class="btn-add-cart" disabled aria-disabled="true">Add</button>
+            {% endif %}
           </div>
         </div>
       </div>

@@ -108,7 +108,7 @@ def welcome(request):
 def menu(request):
     items = (
         MenuItem.objects
-        .filter(available=True, archived=False)
+        .filter(archived=False)
         .order_by("category", "name")
     )
     categories = sorted({item.category for item in items if item.category})

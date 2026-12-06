@@ -947,4 +947,19 @@ class Phase1BMenuOrderPanelTests(TestCase):
         self.assertEqual(resp.json()["cart_count"], 0)
 
 
+class Phase1CSoldOutCardTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.avail = MenuItem.objects.create(name="Tea", category="Drinks", price=Decimal("20.00"), available=True)
+        self.sold_out = MenuItem.objects.create(name="Cake", category="Snacks", price=Decimal("80.00"), available=False)
+
+    def test_unavailable_item_shows_sold_out_badge_and_disabled_add(self):
+        resp = self.client.get(reverse("kiosk:menu"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Cake")
+        self.assertContains(resp, "Sold out")
+        self.assertContains(resp, "sold-out")
+        self.assertContains(resp, "disabled")
+
+
 
