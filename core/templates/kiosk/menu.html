@@ -1,59 +1,118 @@
 {% extends "kiosk/base_kiosk.html" %}
 
 {% block title %}Menu - Campus Canteen{% endblock %}
-{% block cart_badge %}{{ cart_count }}{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-  <h2>Today's Menu</h2>
-  <a href="{% url 'kiosk:cart' %}" class="btn-kiosk-start" style="font-size: 1rem; padding: 0.75rem 1.5rem; border-radius: 0.5rem;">
-    View Cart (৳{{ cart_total|default:"0.00" }}) ➔
-  </a>
-</div>
+<div class="menu-layout">
+  <div class="menu-left-pane">
+    <div style="margin-bottom: 1.25rem;">
+      <h2>Today's Menu</h2>
+    </div>
 
-{% if categories %}
-<div class="category-tabs">
-  <button class="category-tab active" onclick="filterCategory('ALL', event)">All Items</button>
-  {% for cat in categories %}
-  <button class="category-tab" onclick="filterCategory('{{ cat }}', event)">{{ cat }}</button>
-  {% endfor %}
-</div>
-{% endif %}
-
-<div class="menu-grid">
-  {% for item in items %}
-  <div class="menu-card" data-category="{{ item.category|default:'General' }}">
-    {% if item.thumbnail %}
-    <img src="{{ item.thumbnail.url }}" alt="{{ item.name }}" class="menu-card-img">
-    {% elif item.image %}
-    <img src="{{ item.image.url }}" alt="{{ item.name }}" class="menu-card-img">
-    {% else %}
-    <div class="menu-card-img" style="display: flex; align-items: center; justify-content: center; font-size: 3rem; background: #e2e8f0;">
-      🍲
+    {% if categories %}
+    <div class="category-tabs">
+      <button type="button" class="category-tab active" onclick="filterCategory('ALL', event)">All</button>
+      {% for cat in categories %}
+      <button type="button" class="category-tab" onclick="filterCategory('{{ cat }}', event)">{{ cat }}</button>
+      {% endfor %}
     </div>
     {% endif %}
-    
-    <div class="menu-card-body">
-      <div>
-        <h3 class="menu-item-name">{{ item.name }}</h3>
-        <p class="menu-item-cat">{{ item.category|default:"General" }}</p>
+
+    <div class="menu-grid">
+      {% for item in items %}
+      <div class="menu-card" data-category="{{ item.category|default:'General' }}">
+        {% if item.thumbnail %}
+        <img src="{{ item.thumbnail.url }}" alt="{{ item.name }}" class="menu-card-img">
+        {% elif item.image %}
+        <img src="{{ item.image.url }}" alt="{{ item.name }}" class="menu-card-img">
+        {% else %}
+        <div class="menu-card-img" style="display: flex; align-items: center; justify-content: center; font-size: 3rem; background: #e2e8f0;">
+          🍲
+        </div>
+        {% endif %}
+
+        <div class="menu-card-body">
+          <div>
+            <h3 class="menu-item-name">{{ item.name }}</h3>
+            <p class="menu-item-cat">{{ item.category|default:"General" }}</p>
+          </div>
+          <div>
+            <div class="menu-item-price">৳{{ item.price }}</div>
+            <form method="POST" action="{% url 'kiosk:cart_add' item.pk %}" class="js-add-form">
+              {% csrf_token %}
+              <button type="submit" class="btn-add-cart">Add</button>
+            </form>
+          </div>
+        </div>
       </div>
-      <div>
-        <div class="menu-item-price">৳{{ item.price }}</div>
-        <form method="POST" action="{% url 'kiosk:cart_add' item.pk %}">
-          {% csrf_token %}
-          <button type="submit" class="btn-add-cart {% if item.pk in cart_ids %}added{% endif %}">
-            {% if item.pk in cart_ids %}Add More (+){% else %}Add to Cart{% endif %}
-          </button>
-        </form>
-      </div>
+      {% empty %}
+      <p style="grid-column: 1 / -1; text-align: center; color: #64748b; padding: 3rem;">
+        No items currently available. Please check back soon!
+      </p>
+      {% endfor %}
     </div>
   </div>
-  {% empty %}
-  <p style="grid-column: 1 / -1; text-align: center; color: #64748b; padding: 3rem;">
-    No items currently available. Please check back soon!
-  </p>
-  {% endfor %}
+
+  <aside class="order-panel" aria-label="Your Order">
+    <div class="order-panel-header">
+      <h2>Your Order</h2>
+      <span class="order-count-badge" id="orderItemCount">{{ cart_count }} item{{ cart_count|pluralize }}</span>
+    </div>
+
+    <div id="orderPanelItems" class="order-panel-items">
+      {% for line in cart_items %}
+      <div class="order-line" data-item-id="{{ line.id }}">
+        <div class="order-line-top">
+          <div>
+            <div class="order-line-name">{{ line.name }}</div>
+            <div class="order-line-unit">৳{{ line.unit_price }} each</div>
+          </div>
+          <div class="order-line-total">৳{{ line.subtotal }}</div>
+        </div>
+        <div class="order-line-actions">
+          <div class="order-qty-controls">
+            <form method="POST" action="{% url 'kiosk:cart_update' line.id %}" class="js-qty-form">
+              {% csrf_token %}
+              <input type="hidden" name="qty" value="{{ line.qty|add:'-1' }}">
+              <button type="submit" class="btn-qty" aria-label="Decrease quantity of {{ line.name }}">−</button>
+            </form>
+            <span class="order-qty-value">{{ line.qty }}</span>
+            <form method="POST" action="{% url 'kiosk:cart_update' line.id %}" class="js-qty-form">
+              {% csrf_token %}
+              <input type="hidden" name="qty" value="{{ line.qty|add:'1' }}">
+              <button type="submit" class="btn-qty" aria-label="Increase quantity of {{ line.name }}">+</button>
+            </form>
+          </div>
+          <form method="POST" action="{% url 'kiosk:cart_remove' line.id %}" class="js-remove-form">
+            {% csrf_token %}
+            <button type="submit" class="btn-remove-line">Remove</button>
+          </form>
+        </div>
+      </div>
+      {% empty %}
+      <p class="order-panel-empty">No items added yet. Tap "Add" on any item.</p>
+      {% endfor %}
+    </div>
+
+    <div class="order-panel-summary">
+      <div class="order-summary-row">
+        <span>Items</span>
+        <span id="orderSummaryCount">{{ cart_count }}</span>
+      </div>
+      <div class="order-summary-row order-summary-total">
+        <span>Total</span>
+        <span id="orderSummaryTotal">৳{{ cart_total|floatformat:2 }}</span>
+      </div>
+    </div>
+
+    <div class="order-panel-footer">
+      <a href="{% url 'kiosk:cart' %}" class="btn-kiosk-start btn-view-cart">View Cart</a>
+      <form method="POST" action="{% url 'kiosk:cart_clear' %}" onsubmit="return confirm('Cancel your order and clear the cart?');">
+        {% csrf_token %}
+        <button type="submit" class="btn-cancel-order">Cancel order</button>
+      </form>
+    </div>
+  </aside>
 </div>
 {% endblock %}
 
@@ -72,5 +131,89 @@ function filterCategory(cat, evt) {
     }
   });
 }
+
+(function() {
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function renderPanel(data) {
+    const container = document.getElementById('orderPanelItems');
+    const countBadge = document.getElementById('orderItemCount');
+    const summaryCount = document.getElementById('orderSummaryCount');
+    const summaryTotal = document.getElementById('orderSummaryTotal');
+
+    countBadge.textContent = data.cart_count + (data.cart_count === 1 ? ' item' : ' items');
+    summaryCount.textContent = data.cart_count;
+    summaryTotal.textContent = '৳' + data.cart_total;
+
+    if (!data.items || data.items.length === 0) {
+      container.innerHTML = '<p class="order-panel-empty">No items added yet. Tap "Add" on any item.</p>';
+      return;
+    }
+
+    container.innerHTML = data.items.map(item => `
+      <div class="order-line" data-item-id="${item.id}">
+        <div class="order-line-top">
+          <div>
+            <div class="order-line-name">${escapeHtml(item.name)}</div>
+            <div class="order-line-unit">৳${item.unit_price} each</div>
+          </div>
+          <div class="order-line-total">৳${item.subtotal}</div>
+        </div>
+        <div class="order-line-actions">
+          <div class="order-qty-controls">
+            <form method="POST" action="/cart/update/${item.id}/" class="js-qty-form">
+              <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
+              <input type="hidden" name="qty" value="${item.qty - 1}">
+              <button type="submit" class="btn-qty" aria-label="Decrease quantity of ${escapeHtml(item.name)}">−</button>
+            </form>
+            <span class="order-qty-value">${item.qty}</span>
+            <form method="POST" action="/cart/update/${item.id}/" class="js-qty-form">
+              <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
+              <input type="hidden" name="qty" value="${item.qty + 1}">
+              <button type="submit" class="btn-qty" aria-label="Increase quantity of ${escapeHtml(item.name)}">+</button>
+            </form>
+          </div>
+          <form method="POST" action="/cart/remove/${item.id}/" class="js-remove-form">
+            <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
+            <button type="submit" class="btn-remove-line">Remove</button>
+          </form>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (
+      form.classList.contains('js-add-form') ||
+      form.classList.contains('js-qty-form') ||
+      form.classList.contains('js-remove-form')
+    ) {
+      e.preventDefault();
+      const formData = new FormData(form);
+      fetch(form.action, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrfToken,
+        },
+        body: formData,
+      })
+      .then(resp => {
+        if (!resp.ok) throw new Error('Request failed');
+        return resp.json();
+      })
+      .then(data => renderPanel(data))
+      .catch(() => form.submit());
+    }
+  });
+})();
 </script>
 {% endblock %}

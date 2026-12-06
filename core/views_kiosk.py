@@ -36,7 +36,67 @@ def _cart_count(cart):
 
 
 def _cart_total(cart):
-    return sum(Decimal(d["unit_price"]) * d["qty"] for d in cart.values())
+    return sum((Decimal(d["unit_price"]) * d["qty"] for d in cart.values()), Decimal("0.00"))
+
+
+def _build_cart_context(session):
+    """Build cart items, total, and count with server-recomputed prices."""
+    raw = _get_cart(session)
+    cart_items = []
+    changed = False
+    for item_id, data in list(raw.items()):
+        try:
+            mi = MenuItem.objects.get(pk=item_id, available=True, archived=False)
+        except MenuItem.DoesNotExist:
+            raw.pop(item_id, None)
+            changed = True
+            continue
+        qty = int(data.get("qty", 0))
+        if qty <= 0:
+            raw.pop(item_id, None)
+            changed = True
+            continue
+        unit_price = mi.price
+        if data.get("unit_price") != str(unit_price) or data.get("name") != mi.name:
+            data["unit_price"] = str(unit_price)
+            data["name"] = mi.name
+            changed = True
+        subtotal = unit_price * qty
+        cart_items.append({
+            "id": int(item_id),
+            "name": mi.name,
+            "menu_item": mi,
+            "qty": qty,
+            "unit_price": unit_price,
+            "subtotal": subtotal,
+        })
+    if changed:
+        session.modified = True
+    total = sum((c["subtotal"] for c in cart_items), Decimal("0.00"))
+    count = sum(c["qty"] for c in cart_items)
+    return {
+        "cart_items": cart_items,
+        "cart_total": total,
+        "cart_count": count,
+    }
+
+
+def _cart_json_response(session):
+    ctx = _build_cart_context(session)
+    return JsonResponse({
+        "items": [
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "unit_price": f"{item['unit_price']:.2f}",
+                "qty": item["qty"],
+                "subtotal": f"{item['subtotal']:.2f}",
+            }
+            for item in ctx["cart_items"]
+        ],
+        "cart_total": f"{ctx['cart_total']:.2f}",
+        "cart_count": ctx["cart_count"],
+    })
 
 
 # ── Kiosk pages ──────────────────────────────────────────────────────────────
@@ -53,38 +113,24 @@ def menu(request):
     )
     categories = sorted({item.category for item in items if item.category})
     cart = _get_cart(request.session)
-    # Build a set of item IDs already in cart for button state
     cart_ids = {int(k) for k in cart}
+    cart_ctx = _build_cart_context(request.session)
     return render(request, "kiosk/menu.html", {
         "items": items,
         "categories": categories,
-        "cart_count": _cart_count(cart),
-        "cart_total": _cart_total(cart),
+        "cart_count": cart_ctx["cart_count"],
+        "cart_total": cart_ctx["cart_total"],
+        "cart_items": cart_ctx["cart_items"],
         "cart_ids": cart_ids,
         "cart_qty": {int(k): v["qty"] for k, v in cart.items()},
     })
 
 
 def cart(request):
-    raw = _get_cart(request.session)
-    cart_items = []
-    for item_id, data in raw.items():
-        try:
-            mi = MenuItem.objects.get(pk=item_id)
-            cart_items.append({
-                "id": item_id,
-                "name": mi.name,
-                "menu_item": mi,
-                "qty": data["qty"],
-                "unit_price": Decimal(data["unit_price"]),
-                "subtotal": Decimal(data["unit_price"]) * data["qty"],
-            })
-        except MenuItem.DoesNotExist:
-            pass
-    total = sum(c["subtotal"] for c in cart_items)
+    cart_ctx = _build_cart_context(request.session)
     return render(request, "kiosk/cart.html", {
-        "cart_items": cart_items,
-        "total": total,
+        "cart_items": cart_ctx["cart_items"],
+        "total": cart_ctx["cart_total"],
     })
 
 
@@ -95,9 +141,12 @@ def cart_add(request, item_id):
     key = str(item_id)
     if key in cart:
         cart[key]["qty"] += 1
+        cart[key]["unit_price"] = str(item.price)
     else:
         cart[key] = {"name": item.name, "qty": 1, "unit_price": str(item.price)}
     request.session.modified = True
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return _cart_json_response(request.session)
     return redirect("kiosk:menu")
 
 
@@ -106,6 +155,8 @@ def cart_remove(request, item_id):
     cart = _get_cart(request.session)
     cart.pop(str(item_id), None)
     request.session.modified = True
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return _cart_json_response(request.session)
     return redirect("kiosk:cart")
 
 
@@ -122,6 +173,8 @@ def cart_update(request, item_id):
     elif key in cart:
         cart[key]["qty"] = qty
     request.session.modified = True
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return _cart_json_response(request.session)
     return redirect("kiosk:cart")
 
 

@@ -902,4 +902,49 @@ class Phase1ATopRightHeaderTests(TestCase):
             self.assertNotContains(resp, "kiosk-cart-pill")
 
 
+class Phase1BMenuOrderPanelTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.item = MenuItem.objects.create(name="Biryani", category="Meals", price=Decimal("180.00"))
+
+    def test_menu_renders_order_panel_and_buttons(self):
+        resp = self.client.get(reverse("kiosk:menu"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Your Order")
+        self.assertContains(resp, "View Cart")
+        self.assertContains(resp, "Cancel order")
+
+    def test_ajax_cart_endpoints_recompute_prices_from_server(self):
+        headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        resp = self.client.post(reverse("kiosk:cart_add", args=[self.item.pk]), **headers)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["cart_count"], 1)
+        self.assertEqual(data["cart_total"], "180.00")
+
+        # Update price in DB; server must recompute on next update
+        self.item.price = Decimal("200.00")
+        self.item.save(update_fields=["price"])
+
+        resp = self.client.post(
+            reverse("kiosk:cart_update", args=[self.item.pk]),
+            {"qty": 2},
+            **headers,
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["cart_count"], 2)
+        self.assertEqual(data["cart_total"], "400.00")
+        self.assertEqual(data["items"][0]["unit_price"], "200.00")
+
+        # Cart page stays consistent
+        cart_resp = self.client.get(reverse("kiosk:cart"))
+        self.assertContains(cart_resp, "400.00")
+
+        # Remove via AJAX
+        resp = self.client.post(reverse("kiosk:cart_remove", args=[self.item.pk]), **headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["cart_count"], 0)
+
+
 
